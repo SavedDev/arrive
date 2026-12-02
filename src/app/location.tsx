@@ -29,7 +29,14 @@ import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import { ChevronDown, LocateFixed, Map as MapIcon, MapPin, Search, Trash2 } from 'lucide-react-native';
+import {
+  ChevronDown,
+  LocateFixed,
+  Map as MapIcon,
+  MapPin,
+  Search,
+  Trash2,
+} from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 type Coordinate = { latitude: number; longitude: number };
@@ -351,9 +358,6 @@ export default function LocationEditor() {
           router.push('/map');
         }}
       />
-      <Txt tone="muted" style={{ fontSize: 12, lineHeight: 17, marginTop: 8 }}>
-        You can drag the pin on the map to mark the exact spot.
-      </Txt>
       <Section title="Your check-in" />
       {/* Small versions of Home's tiles, with the chosen one marked. */}
       <PresetGrid
@@ -368,6 +372,13 @@ export default function LocationEditor() {
           if (!typed || app.presets.some((x) => x.name === typed)) setName(p.name);
         }}
       />
+      {/* Always shown, above Smart Check-In whether it's open or not. */}
+      <Txt
+        tone="muted"
+        style={{ textAlign: 'center', fontSize: 11, lineHeight: 18, marginTop: 18 }}
+      >
+        Your location is never shared.
+      </Txt>
       {/* Tucked away under its heading: it's on for a new place, so most people never need it. */}
       <Pressable
         accessibilityRole="button"
@@ -376,7 +387,8 @@ export default function LocationEditor() {
         onPress={() => setSmartOpen((o) => !o)}
         style={({ pressed }) => [
           styles.between,
-          { marginTop: 22, marginBottom: 10, opacity: pressed ? 0.6 : 1 },
+          // Close under the privacy note above it.
+          { marginTop: 8, marginBottom: 10, opacity: pressed ? 0.6 : 1 },
         ]}
       >
         <Txt weight="rounded" style={{ fontSize: 21, lineHeight: 29 }}>
@@ -388,19 +400,11 @@ export default function LocationEditor() {
         </View>
       </Pressable>
       {smartOpen && (
-        <>
-          <Row
-            title="Remember this place"
-            subtitle="When you leave, Arrive reminds you on your Lock Screen to check in. Needs location access set to Always."
-            right={<Toggle value={enabled} onChange={setEnabled} label="Remember this place" />}
-          />
-          <Txt
-            tone="muted"
-            style={{ textAlign: 'center', fontSize: 11, lineHeight: 18, marginTop: 18 }}
-          >
-            Your location is never shared.
-          </Txt>
-        </>
+        <Row
+          title="Remember this place"
+          subtitle="When you leave, Arrive reminds you on your Lock Screen to check in. Needs location access set to Always."
+          right={<Toggle value={enabled} onChange={setEnabled} label="Remember this place" />}
+        />
       )}
       <ConfirmDialog
         visible={!!discard}

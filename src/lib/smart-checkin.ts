@@ -1,3 +1,4 @@
+import { HOME_PRESET_ID } from './domain';
 import type { Place, Preferences } from './types';
 
 // Smart Check-In: one reminder, the Live Activity, started by either trigger (going separate
@@ -65,3 +66,29 @@ export const arrivalNotice = (personName: string, placeName: string, home: boole
       : `Let ${person} know you made it to ${placeName.trim()}`,
   };
 };
+
+// ---- No Home yet ---------------------------------------------------------------------------
+
+/** A place saved as Home: what Smart Check-In needs to know when you leave and get back. */
+export const hasHome = (places: Pick<Place, 'presetId'>[]) =>
+  places.some((p) => p.presetId === HOME_PRESET_ID);
+
+/** Home asks you to add it while Smart Check-In is on and there's no Home yet. */
+export const homeMissing = (
+  prefs: Pick<Preferences, 'smartCheckIn' | 'onboardingDone'>,
+  places: Pick<Place, 'presetId'>[],
+) => prefs.onboardingDone && prefs.smartCheckIn && !hasHome(places);
+
+/**
+ * The two "Add Home" nudges: 6 PM the day after Arrive first noticed there's no Home, and
+ * 6 PM three days after that. Worked out once, so reopening Arrive never pushes them later.
+ */
+export function addHomeTimes(from: number) {
+  const at = (days: number) => {
+    const d = new Date(from);
+    d.setDate(d.getDate() + days);
+    d.setHours(18, 0, 0, 0);
+    return d.getTime();
+  };
+  return [at(1), at(4)];
+}

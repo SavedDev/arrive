@@ -1,6 +1,6 @@
 import { ActivityBannerPreview } from '@/components/activity-banner-preview';
 import { AttentionBorder } from '@/components/attention-border';
-import { LocationWarning, useAlwaysLocationOff } from '@/components/location-warning';
+import { AddHomeBanner, LocationWarning, useAlwaysLocationOff } from '@/components/location-warning';
 import { ShareBanner } from '@/components/share-banner';
 import { Avatar, IconButton, PresetGrid, Screen, Section, styles, Txt } from '@/components/ui';
 import { comingPreset, leavingPreset, useSendCheckIn } from '@/components/use-send-check-in';
@@ -9,6 +9,7 @@ import { useAccess } from '@/lib/access';
 import { activityPresets, activityShortcuts } from '@/lib/domain';
 import { hideSplash } from '@/lib/launch-splash';
 import { onSendRequest, smsUrl, telUrl } from '@/lib/send-request';
+import { homeMissing } from '@/lib/smart-checkin';
 import { useApp } from '@/state/app';
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, useFocusEffect } from 'expo-router';
@@ -40,7 +41,7 @@ function whenOnScreen(fn: () => void) {
   });
 }
 
-/** TEMP: hides Home's "Always location is off" warning. Remove to bring it back. */
+/** TEMP: hides Home's "Always location is off" banner while testing. Remove to bring it back. */
 const HIDE_LOCATION_WARNING = true;
 
 export default function Home() {
@@ -53,8 +54,10 @@ export default function Home() {
   const checkIn = useSendCheckIn();
   const [shareError, setShareError] = useState('');
   const location = useAlwaysLocationOff();
-  // TEMP: the "Always location is off" warning is hidden for now. Set back to `location.off`.
+  // One banner at a time, most important first: Location is off, then Add your Home (both up
+  // top), then Share Arrive (under the check-ins).
   const locationOff = HIDE_LOCATION_WARNING ? false : location.off;
+  const addHome = !locationOff && homeMissing(prefs, app.places);
   const edit = (id: string) => router.push({ pathname: '/preset', params: { id } });
   // Sends asked for from outside Home: the Lock Screen reminder, the widget, a notification.
   const { send } = checkIn;
@@ -208,6 +211,7 @@ export default function Home() {
       </View>
       {/* Smart Check-In starts on its own; Home only speaks up when it can't. */}
       {locationOff && <LocationWarning refresh={location.refresh} />}
+      {addHome && <AddHomeBanner />}
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/people')}
@@ -292,10 +296,10 @@ export default function Home() {
       />
       {/* The Lock Screen banner sits at the bottom of Home. */}
       <View style={{ flex: 1, minHeight: 8 }} />
-      {/* When there's no location warning up top, the space goes to inviting someone, just
-          above the banner preview (whose panel brings 20 points of its own above it). */}
-      {/* TEMP: grey-to-white on Home, to compare with the yellow (Your person keeps it). */}
-      {!locationOff && <ShareBanner white onError={setShareError} style={{ marginBottom: -6 }} />}
+      {/* When there's no banner up top, the space goes to inviting someone, just above the
+          banner preview (whose panel brings 20 points of its own above it). */}
+      {/* Grey-to-white on Home; Your person keeps the yellow. */}
+      {!locationOff && !addHome && <ShareBanner white onError={setShareError} style={{ marginBottom: -6 }} />}
       {/* Full width and to the bottom: past the page's 25-point side padding and 36-point bottom
           padding, to the screen's edges. Measured as a whole, so Appearance's copy of the preview
           lines up over it. */}

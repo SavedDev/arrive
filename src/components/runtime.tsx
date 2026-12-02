@@ -21,6 +21,7 @@ import {
 } from '@/lib/smart-reminders';
 import { needsSmartService, separationTriggerOn } from '@/lib/smart-checkin';
 import { useAccess } from '@/lib/access';
+import { ADD_HOME_KIND, syncAddHomeReminder } from '@/lib/home-reminder';
 export function Runtime() {
   const { ready, places, presets, people, prefs, setSmartPartner, updatePrefs } = useApp();
   // Keep the Lock Screen reminder's check-in buttons in step with edits.
@@ -38,6 +39,8 @@ export function Runtime() {
       seen.add(responseId);
       const data = response.notification.request.content.data || {};
       if (typeof data.historyId === 'string') router.push('/history');
+      else if (data.kind === ADD_HOME_KIND)
+        router.push({ pathname: '/location', params: { home: '1' } });
       else
         router.push({
           pathname: '/check-in',
@@ -85,6 +88,19 @@ export function Runtime() {
       clearTimeout(due);
     };
   }, []);
+  // "Add Home" nudges: scheduled while there's no Home, cancelled once there is. Rechecked on
+  // return, since notifications may have been allowed in the meantime.
+  const { smartCheckIn, onboardingDone } = prefs;
+  useEffect(() => {
+    if (!ready) return;
+    const sync = () =>
+      void syncAddHomeReminder({ smartCheckIn, onboardingDone }, places).catch(() => {});
+    sync();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
+  }, [ready, places, smartCheckIn, onboardingDone]);
   useEffect(() => {
     if (!ready) return;
     void syncGeofences(places).catch(() => {});

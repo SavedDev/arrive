@@ -548,3 +548,18 @@ test('arriving: a notification only once the traveling banner is gone', async ()
   );
   assert.equal(bannerCoversArrival(1, checkedIn), false);
 });
+test('Home asks to be added only while Smart Check-In is on and there is no Home', async () => {
+  const { homeMissing, addHomeTimes } = await import('../src/lib/smart-checkin');
+  const on = { onboardingDone: true, smartCheckIn: true };
+  assert.equal(homeMissing(on, []), true);
+  assert.equal(homeMissing(on, [{ presetId: 'work' }]), true);
+  assert.equal(homeMissing(on, [{ presetId: 'home' }]), false);
+  assert.equal(homeMissing({ ...on, smartCheckIn: false }, []), false);
+  assert.equal(homeMissing({ ...on, onboardingDone: false }, []), false);
+  // 6 PM the next day, then 6 PM three days later.
+  const from = new Date(2026, 11, 2, 21, 30).getTime();
+  assert.deepEqual(addHomeTimes(from), [
+    new Date(2026, 11, 3, 18).getTime(),
+    new Date(2026, 11, 6, 18).getTime(),
+  ]);
+});

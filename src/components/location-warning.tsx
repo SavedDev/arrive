@@ -2,7 +2,8 @@ import { Txt } from '@/components/ui';
 import { syncGeofences } from '@/lib/location';
 import { useApp } from '@/state/app';
 import * as Location from 'expo-location';
-import { MapPinOff } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { House, MapPinOff, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, View } from 'react-native';
 
@@ -31,8 +32,8 @@ export function useAlwaysLocationOff() {
 }
 
 /** Shown only while useAlwaysLocationOff() says so; Home decides. */
-export function LocationWarning({ refresh }: { refresh: () => void }) {
-  const { colors, places } = useApp();
+export function LocationWarning({ refresh }: { refresh: () => void; }) {
+  const { places } = useApp();
 
   async function fix() {
     try {
@@ -44,17 +45,57 @@ export function LocationWarning({ refresh }: { refresh: () => void }) {
       if (!background?.granted) await Linking.openSettings();
       else await syncGeofences(places);
     } catch {
-      await Linking.openSettings().catch(() => {});
+      await Linking.openSettings().catch(() => { });
     } finally {
       refresh();
     }
   }
 
   return (
+    <TopBanner
+      icon={MapPinOff}
+      title="Always location is off"
+      subtitle="Smart Check-In can’t notice when you leave. Tap to turn it on."
+      action="Turn on"
+      label="Always location is off. Turn it on for Smart Check-In"
+      onPress={() => void fix()}
+    />
+  );
+}
+
+/**
+ * Home's top banner while there's no Home: without it, Smart Check-In has nowhere to notice
+ * you leaving. Opens a new place with Home already chosen.
+ */
+export function AddHomeBanner() {
+  return (
+    <TopBanner
+      icon={House}
+      title="Add your Home"
+      subtitle="So Arrive knows when to remind you."
+      action="Add"
+      label="Add your Home, so Arrive knows when you head out"
+      onPress={() => router.push({ pathname: '/location', params: { home: '1' } })}
+    />
+  );
+}
+
+/** One look for both of Home's top banners: only one shows at a time. */
+function TopBanner(props: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  action: string;
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors } = useApp();
+  const Icon = props.icon;
+  return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Always location is off. Turn it on for Smart Check-In"
-      onPress={() => void fix()}
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -79,18 +120,18 @@ export function LocationWarning({ refresh }: { refresh: () => void }) {
           backgroundColor: `${colors.orange}22`,
         }}
       >
-        <MapPinOff size={19} color={colors.orange} />
+        <Icon size={19} color={colors.orange} />
       </View>
       <View style={{ flex: 1 }}>
         <Txt weight="rounded" style={{ fontSize: 15, lineHeight: 21 }}>
-          Always location is off
+          {props.title}
         </Txt>
         <Txt tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
-          Smart Check-In can’t notice when you leave. Tap to turn it on.
+          {props.subtitle}
         </Txt>
       </View>
       <Txt weight="bold" style={{ fontSize: 13, color: colors.orange }}>
-        Turn on
+        {props.action}
       </Txt>
     </Pressable>
   );

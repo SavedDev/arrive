@@ -187,6 +187,12 @@ test('save a place from current location without granting monitoring permission'
 }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  // With no Home saved, Home asks for it up top, in place of Share Arrive.
+  await page.goto('/');
+  await expect(page.getByText('Add your Home', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share Arrive' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Add your Home/ }).click();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
   // With no Home saved, Locations offers it first, prefilled.
   await page.goto('/locations');
   await page.getByRole('button', { name: 'Add Home', exact: true }).click();
@@ -194,10 +200,11 @@ test('save a place from current location without granting monitoring permission'
   await page.goto('/location');
   await expect(page.getByLabel('Latitude')).toHaveCount(0);
   // Remember this place is tucked under Smart Check-In until it's opened (off on the web,
-  // which can't watch places; a new place on a phone starts with it on).
+  // which can't watch places; a new place on a phone starts with it on). The privacy note
+  // shows either way.
   const remember = page.getByRole('switch', { name: 'Remember this place' });
   await expect(remember).toHaveCount(0);
-  await expect(page.getByText('Your location is never shared.')).toHaveCount(0);
+  await expect(page.getByText('Your location is never shared.')).toBeVisible();
   await page.getByRole('button', { name: 'Smart Check-In', exact: true }).click();
   await expect(remember).toBeVisible();
   await expect(page.getByText('Your location is never shared.')).toBeVisible();
@@ -221,6 +228,11 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByText('Not remembered', { exact: true })).toBeVisible();
   await expect(page.getByText('Pinned location', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Home', exact: true })).toHaveCount(0);
+  // Home added: the banner goes, and Share Arrive is back.
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Share Arrive' })).toBeVisible();
+  await expect(page.getByText('Add your Home', { exact: true })).toHaveCount(0);
+  await page.goto('/locations');
   // Editing: titled by the place, Save waits for a change, and closing asks first.
   await page.getByText('Pinned location', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Delete location', exact: true })).toBeVisible();
