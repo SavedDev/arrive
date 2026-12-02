@@ -278,8 +278,9 @@ export default function SettingsSheet() {
           presets={activityShortcuts(app.presets, prefs.activityPresetOrder)}
           design={prefs.lockScreenStyle}
           showLabels={prefs.activityButtonLabels}
-          showCall={prefs.activityCallButton && canCall}
-          showText={prefs.activityTextButton && canCall}
+          // As on Home: shown before anyone's added, so the copy matches what's under it.
+          showCall={prefs.activityCallButton && (!callee || canCall)}
+          showText={prefs.activityTextButton && (!callee || canCall)}
           toBottom
           width={Number(pw)}
           onReorder={() => {}}

@@ -32,7 +32,7 @@ export function useAlwaysLocationOff() {
 }
 
 /** Shown only while useAlwaysLocationOff() says so; Home decides. */
-export function LocationWarning({ refresh }: { refresh: () => void; }) {
+export function LocationWarning({ refresh }: { refresh: () => void }) {
   const { places } = useApp();
 
   async function fix() {
@@ -45,7 +45,7 @@ export function LocationWarning({ refresh }: { refresh: () => void; }) {
       if (!background?.granted) await Linking.openSettings();
       else await syncGeofences(places);
     } catch {
-      await Linking.openSettings().catch(() => { });
+      await Linking.openSettings().catch(() => {});
     } finally {
       refresh();
     }
@@ -55,7 +55,7 @@ export function LocationWarning({ refresh }: { refresh: () => void; }) {
     <TopBanner
       icon={MapPinOff}
       title="Always location is off"
-      subtitle="Smart Check-In can’t notice when you leave. Tap to turn it on."
+      subtitle="Arrive won’t remind you when you leave."
       action="Turn on"
       label="Always location is off. Turn it on for Smart Check-In"
       onPress={() => void fix()}
@@ -126,7 +126,14 @@ function TopBanner(props: {
         <Txt weight="rounded" style={{ fontSize: 15, lineHeight: 21 }}>
           {props.title}
         </Txt>
-        <Txt tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+        {/* One line, shrinking a little on narrow phones rather than wrapping. */}
+        <Txt
+          tone="muted"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+          style={{ fontSize: 12, lineHeight: 17 }}
+        >
           {props.subtitle}
         </Txt>
       </View>

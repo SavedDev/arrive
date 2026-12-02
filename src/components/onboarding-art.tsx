@@ -823,24 +823,29 @@ function ring(ms: number, after: number, still: { r: number; opacity: number }) 
   return { r: 6 + 11 * t, opacity: 0.85 * (1 - t) };
 }
 
+/**
+ * Where the rings spread from: the fingertip once it has lifted (the finger rests 4 right and
+ * 9 up from where it pressed, see MovingFinger), since that's when they play.
+ */
+const TAP_AT = { x: 119.5, y: 182 };
 /** Rings spreading from the finger's tap on Gym. Still, mid-tap, with Reduce Motion. */
 function TapFinger({ clock }: { clock: SharedValue<number> }) {
-  // The rings spread once the finger has tapped and starts to lift (at 330 ms), not before.
-  const outer = useAnimatedProps(() => ring(clock.value, 330, { r: 11, opacity: 0.6 }));
-  const inner = useAnimatedProps(() => ring(clock.value, 440, { r: 6, opacity: 0.85 }));
+  // The rings spread once the finger has tapped and lifted back up (by 600 ms), not before.
+  const outer = useAnimatedProps(() => ring(clock.value, 600, { r: 11, opacity: 0.6 }));
+  const inner = useAnimatedProps(() => ring(clock.value, 710, { r: 6, opacity: 0.85 }));
   return (
     <>
       <AnimatedCircle
-        cx="116"
-        cy="192"
+        cx={TAP_AT.x}
+        cy={TAP_AT.y}
         fill="none"
         stroke="#B0B0AC"
         strokeWidth="1.4"
         animatedProps={outer}
       />
       <AnimatedCircle
-        cx="116"
-        cy="192"
+        cx={TAP_AT.x}
+        cy={TAP_AT.y}
         fill="none"
         stroke="#B0B0AC"
         strokeWidth="1.4"

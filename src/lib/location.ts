@@ -352,7 +352,26 @@ export async function requestMonitoring() {
       'Choose Always Allow location access in phone settings so Arrive can notice when you leave.',
     );
 }
-export async function syncGeofences(places: Place[]) {
+/**
+ * Stops watching places. Safe when it's already stopped: if the stop fails but nothing is being
+ * watched any more, that's the result we wanted.
+ */
+async function stopGeofences() {
+  if (!(await Location.hasStartedGeofencingAsync(TASK))) return;
+  await Location.stopGeofencingAsync(TASK).catch(async (e: unknown) => {
+    if (await Location.hasStartedGeofencingAsync(TASK)) throw e;
+  });
+}
+// One update at a time. Deleting a place updates from the place screen and from the app (which
+// sees the places change) at once; side by side, both tried to stop the same watch and the
+// second failed with "Task … not found".
+let geofenceQueue: Promise<unknown> = Promise.resolve();
+export function syncGeofences(places: Place[]): Promise<void> {
+  const run = geofenceQueue.then(() => syncGeofencesNow(places));
+  geofenceQueue = run.catch(() => {});
+  return run;
+}
+async function syncGeofencesNow(places: Place[]) {
   if (Platform.OS === 'web') return;
   const enabled = places.filter((p) => p.enabled);
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
@@ -372,7 +391,7 @@ export async function syncGeofences(places: Place[]) {
   // iOS watches at most 20 regions, so the anchor only fits beside 19 remembered places.
   const anchor = enabled.length < 20 ? await liveAnchor() : null;
   if (!(await Location.getBackgroundPermissionsAsync()).granted || (!enabled.length && !anchor)) {
-    if (await Location.hasStartedGeofencingAsync(TASK)) await Location.stopGeofencingAsync(TASK);
+    await stopGeofences();
     await write('regions-signature', '');
     return;
   }
@@ -411,8 +430,7 @@ export async function syncGeofences(places: Place[]) {
   await write('monitoring-error', '');
 }
 export async function stopMonitoring() {
-  if (Platform.OS !== 'web' && (await Location.hasStartedGeofencingAsync(TASK)))
-    await Location.stopGeofencingAsync(TASK);
+  if (Platform.OS !== 'web') await geofenceQueue.then(stopGeofences);
   await events;
 }
 export async function monitoringStatus() {

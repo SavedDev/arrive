@@ -5,6 +5,7 @@ import { Contact, Heart, Pencil, QrCode, UserPlus } from 'lucide-react-native';
 import { Avatar, Notice, Row, Screen, Section, Txt, styles } from '@/components/ui';
 import { ShareBanner } from '@/components/share-banner';
 import { useAddContact } from '@/components/add-contact';
+import { firstName } from '@/lib/domain';
 import { useApp } from '@/state/app';
 const ROW = 66;
 export default function People() {
@@ -12,16 +13,26 @@ export default function People() {
   const [error, setError] = useState('');
   const person = app.people[0];
   const contact = useAddContact();
+  // Removed (from their editor, which closes back here): say so here.
+  const [shown, setShown] = useState(person);
+  const [removed, setRemoved] = useState('');
+  if (shown !== person) {
+    if (shown && !person) setRemoved(`${firstName(shown.name)} was removed.`);
+    setShown(person);
+  }
   return (
     <Screen
       modal
       title="Your person"
       message={{
-        text: contact.error || error || contact.note,
+        text: contact.error || error || contact.note || removed,
         error: !!(contact.error || error),
+        // Removing someone isn't a success to celebrate: grey.
+        neutral: !contact.note && !!removed,
         onHide: () => {
           contact.clearError();
           contact.clearNote();
+          setRemoved('');
           setError('');
         },
       }}

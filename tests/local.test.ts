@@ -563,3 +563,9 @@ test('Home asks to be added only while Smart Check-In is on and there is no Home
     new Date(2026, 11, 6, 18).getTime(),
   ]);
 });
+test('confirmations use just the first name', async () => {
+  const { firstName } = await import('../src/lib/domain');
+  assert.equal(firstName('Sarah Lee'), 'Sarah');
+  assert.equal(firstName('  Mom  '), 'Mom');
+  assert.equal(firstName('Mary Ann Smith'), 'Mary');
+});

@@ -9,7 +9,7 @@ import { replaceMessage, useReplacePerson } from '@/components/replace-person';
 import { useApp } from '@/state/app';
 import { chooseContact, type PickedContact } from '@/lib/contact-picker';
 import { contactPhone, deviceRegion } from '@/lib/people';
-import { errorMessage } from '@/lib/domain';
+import { errorMessage, firstName } from '@/lib/domain';
 
 /**
  * Opens the phone's contact picker and saves the chosen person right away.
@@ -31,7 +31,8 @@ export function useAddContact() {
       if (!confirmed && !(await replace.confirm(name))) return;
       const replacing = !!replace.current;
       await app.savePerson({ id: Crypto.randomUUID(), name, phone, photo: contact.photo });
-      setNote(replacing ? `${name} is now your person.` : `${name} was added.`);
+      const first = firstName(name);
+      setNote(replacing ? `${first} is now your person.` : `${first} was added.`);
     } catch (e) {
       setError(errorMessage(e));
     }

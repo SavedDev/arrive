@@ -295,6 +295,8 @@ test('one person: editing, replacing and removal persist locally', async ({ page
   await page.getByRole('button', { name: /Alex/ }).click();
   await page.getByRole('button', { name: 'Remove person', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, remove', exact: true }).click();
+  // Back on Your person, a banner says so.
+  await expect(page.getByText('Alex was removed.', { exact: true })).toBeVisible();
   await page.goto('/');
   await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
   await expect(page.getByText('Add your person first', { exact: false })).toBeVisible();

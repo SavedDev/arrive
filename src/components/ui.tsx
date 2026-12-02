@@ -31,6 +31,7 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type DimensionValue,
   type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
@@ -164,7 +165,8 @@ export function Screen({
    * in at the top for a few seconds, never text in the page, so nothing shifts. Errors stay
    * longer and are amber. `onHide` clears it.
    */
-  message?: { text: string; error?: boolean; onHide: () => void };
+  /** `neutral`: grey, for news that isn't a success or a problem (like someone removed). */
+  message?: { text: string; error?: boolean; neutral?: boolean; onHide: () => void };
 }) {
   const { colors } = useApp();
   const windowHeight = useWindowDimensions().height;
@@ -238,9 +240,11 @@ export function Screen({
   const banner = message && (
     <TopBanner
       text={message.text}
-      tone={message.error ? 'warning' : 'success'}
+      tone={message.error ? 'warning' : message.neutral ? 'neutral' : 'success'}
       duration={message.error ? 6000 : 3000}
       top={Platform.OS === 'ios' ? insets.top + 12 : messageTop}
+      // On a sheet, 65% wide and centred, so it never covers the sheet's close button.
+      side={modal ? '17.5%' : 20}
       onHide={message.onHide}
     />
   );
@@ -1301,9 +1305,10 @@ export function Empty({
  */
 function TopBanner(props: {
   text: string;
-  tone: 'success' | 'warning';
+  tone: 'success' | 'warning' | 'neutral';
   duration: number;
   top: number;
+  side?: DimensionValue;
   onHide: () => void;
 }) {
   const [mounted, setMounted] = React.useState(!!props.text);
@@ -1324,14 +1329,17 @@ export function Toast({
   tone = 'success',
   dismissable = false,
   top = 12,
+  side = 20,
   enterDuration = 260,
 }: {
   text: string;
   onHide: () => void;
   duration?: number;
-  tone?: 'success' | 'warning';
+  tone?: 'success' | 'warning' | 'neutral';
   dismissable?: boolean;
   top?: number;
+  /** Space on the left and on the right. */
+  side?: DimensionValue;
   enterDuration?: number;
 }) {
   // The timer restarts only for new text, not each time the screen passes a fresh onHide.
@@ -1352,8 +1360,8 @@ export function Toast({
       style={{
         position: 'absolute',
         top,
-        left: 20,
-        right: 20,
+        left: side,
+        right: side,
         alignSelf: 'center',
         maxWidth: 500,
         flexDirection: 'row',
@@ -1362,7 +1370,8 @@ export function Toast({
         paddingVertical: 14,
         paddingHorizontal: 16,
         borderRadius: 18,
-        backgroundColor: tone === 'warning' ? '#DE5B55' : '#287B5A',
+        backgroundColor:
+          tone === 'warning' ? '#DE5B55' : tone === 'neutral' ? '#6F7773' : '#287B5A',
         shadowColor: '#000',
         shadowOpacity: 0.15,
         shadowRadius: 12,

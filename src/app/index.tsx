@@ -1,6 +1,10 @@
 import { ActivityBannerPreview } from '@/components/activity-banner-preview';
 import { AttentionBorder } from '@/components/attention-border';
-import { AddHomeBanner, LocationWarning, useAlwaysLocationOff } from '@/components/location-warning';
+import {
+  AddHomeBanner,
+  LocationWarning,
+  useAlwaysLocationOff,
+} from '@/components/location-warning';
 import { ShareBanner } from '@/components/share-banner';
 import { Avatar, IconButton, PresetGrid, Screen, Section, styles, Txt } from '@/components/ui';
 import { comingPreset, leavingPreset, useSendCheckIn } from '@/components/use-send-check-in';
@@ -296,7 +300,9 @@ export default function Home() {
       {/* When there's no banner up top, the space goes to inviting someone, just above the
           banner preview (whose panel brings 20 points of its own above it). */}
       {/* Grey-to-white on Home; Your person keeps the yellow. */}
-      {!locationOff && !addHome && <ShareBanner white onError={setShareError} style={{ marginBottom: -6 }} />}
+      {!locationOff && !addHome && (
+        <ShareBanner white onError={setShareError} style={{ marginBottom: -6 }} />
+      )}
       {/* Full width and to the bottom: past the page's 25-point side padding and 36-point bottom
           padding, to the screen's edges. Measured as a whole, so Appearance's copy of the preview
           lines up over it. */}
@@ -306,8 +312,10 @@ export default function Home() {
           presets={bannerPresets}
           design={prefs.lockScreenStyle}
           showLabels={prefs.activityButtonLabels}
-          showCall={prefs.activityCallButton && !!defaultPerson && !!telUrl(defaultPerson.phone)}
-          showText={prefs.activityTextButton && !!defaultPerson && !!smsUrl(defaultPerson.phone)}
+          // Shown before anyone's added too, so you can see what the banner offers. Only a
+          // person whose number can't be called or texted hides them.
+          showCall={prefs.activityCallButton && (!defaultPerson || !!telUrl(defaultPerson.phone))}
+          showText={prefs.activityTextButton && (!defaultPerson || !!smsUrl(defaultPerson.phone))}
           onDragChange={setBannerDragging}
           onAppearance={openAppearance}
           onReorder={(shownIds) => {

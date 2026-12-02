@@ -123,6 +123,8 @@ export const errorMessage = (e: unknown) =>
 export const OTHER_PRESET_ID = 'elsewhere';
 /** The Home check-in, which the saved Home place and Homebound point to. */
 export const HOME_PRESET_ID = 'home';
+/** "Sarah" from "Sarah Lee": for short confirmations. The whole name if it's one word. */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 /** The "Leaving" default from before it became automatic, with its place placeholder. */
 export const OLD_LEAVING_MESSAGE = 'Leaving [location] now';
 /**
@@ -134,7 +136,5 @@ export function leavingText(custom: string, place?: string) {
   const at = place?.trim().toLowerCase();
   const own = custom.trim();
   if (!own) return at ? `Leaving ${at} now` : 'Leaving now';
-  return at
-    ? own.replace(/\[location\]/gi, at)
-    : own.replace(/\s*\[location\]/gi, '').trim();
+  return at ? own.replace(/\[location\]/gi, at) : own.replace(/\s*\[location\]/gi, '').trim();
 }
