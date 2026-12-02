@@ -41,9 +41,6 @@ function whenOnScreen(fn: () => void) {
   });
 }
 
-/** TEMP: hides Home's "Always location is off" banner while testing. Remove to bring it back. */
-const HIDE_LOCATION_WARNING = true;
-
 export default function Home() {
   const app = useApp();
   const { colors, isDark, prefs, presets, people } = app;
@@ -56,7 +53,7 @@ export default function Home() {
   const location = useAlwaysLocationOff();
   // One banner at a time, most important first: Location is off, then Add your Home (both up
   // top), then Share Arrive (under the check-ins).
-  const locationOff = HIDE_LOCATION_WARNING ? false : location.off;
+  const locationOff = location.off;
   const addHome = !locationOff && homeMissing(prefs, app.places);
   const edit = (id: string) => router.push({ pathname: '/preset', params: { id } });
   // Sends asked for from outside Home: the Lock Screen reminder, the widget, a notification.
