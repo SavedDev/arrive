@@ -19,17 +19,12 @@ import { enableNotifications, localNotice } from './notifications';
 import {
   activeOn,
   departureTriggerOn,
-  madeItAsked,
-  madeItDue,
-  madeItNotice,
-  nextStillNudge,
   separationTriggerOn,
   ARRIVAL_DWELL_MS,
   MONITORING_SETTLE_MS,
   arrivalDecision,
   arrivalNotice,
   type ArrivalNotice,
-  type MadeItWatch,
 } from './smart-checkin';
 import {
   ANCHOR_LIFETIME_MS,
@@ -44,6 +39,7 @@ import {
   DEPARTURE_TITLE,
   departureBodyFor,
   cancelScheduledReminder,
+  bannerOffersArrival,
   highlightArrival,
   readReminder,
   scheduleDepartureReminder,
@@ -117,108 +113,21 @@ async function handleEvent(
     visitId: Crypto.randomUUID(),
   } satisfies Visit);
 }
-// ---- "Made it?" ------------------------------------------------------------------------------
+// ---- Old "Made it?" watch ---------------------------------------------------------------------
 
-const MADE_IT_KEY = 'made-it-watch';
-const STILL_TASK = 'arrive-made-it-still-v1';
-const STILL_NOTICE = 'made-it-still';
-const readWatch = () => read<MadeItWatch | null>(MADE_IT_KEY, null);
-const readPrefs = async () => ({
-  ...initialPreferences,
-  ...(await read('preferences', initialPreferences)),
-});
-/** Who to name, and which check-in a tap sends (a place's own, else Home, else the default). */
-async function madeItFor(prefs: typeof initialPreferences, presetId?: string) {
-  const [people, presets] = await Promise.all([
-    read<Person[]>('people', []),
-    read<Preset[]>('presets', initialPresets),
-  ]);
-  const person = people.find((p) => p.id === prefs.defaultRecipient) ?? people[0];
-  const id =
-    [presetId, 'home', prefs.defaultPreset].find((x) => x && presets.some((p) => p.id === x)) ||
-    'elsewhere';
-  return {
-    person,
-    presetId: id,
-    ...madeItNotice(person?.name, presets.find((p) => p.id === id)?.name),
-  };
-}
-
-/**
- * Sent "Coming": watch for the next arrival at a remembered place, and, if that option is on,
- * for staying in one spot anywhere.
- */
-export async function watchForArrival() {
-  const now = Date.now();
-  const prefs = await readPrefs();
-  const watch: MadeItWatch = { startedAt: now };
-  await write(MADE_IT_KEY, watch);
-  if (prefs.madeItWhenStill) await startStillWatch(watch, prefs, now).catch(() => {});
-}
-/** Another check-in went out (or the watch is over), so there's nothing left to ask. */
-export async function stopWatchingForArrival() {
-  await write<MadeItWatch | null>(MADE_IT_KEY, null);
-  await stopStillWatch();
-  await cancelArrivalNotice();
-}
-
-/**
- * Location updates come only while you move (every 100 m or so). Each one pushes the nudge
- * later, so it goes off once you've stayed put for the chosen minutes. Nothing leaves the phone.
- */
-async function startStillWatch(watch: MadeItWatch, prefs: typeof initialPreferences, now: number) {
+// Earlier versions could watch location after Leaving or Homebound and ask "Made it?" once you
+// stopped. The Lock Screen banner already reminds you, so that's gone; this ends a watch (and
+// its waiting notification) an earlier version may have left running.
+const OLD_STILL_TASK = 'arrive-made-it-still-v1';
+export async function endOldMadeItWatch() {
   if (Platform.OS === 'web') return;
-  if (!(await Location.getBackgroundPermissionsAsync()).granted) return;
-  await pushStillNudge(watch, prefs, now);
-  if (await Location.hasStartedLocationUpdatesAsync(STILL_TASK)) return;
-  await Location.startLocationUpdatesAsync(STILL_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    distanceInterval: 100,
-    // Paused updates only resume when Arrive is opened, so a long red light would end the watch.
-    pausesUpdatesAutomatically: false,
-    activityType: Location.ActivityType.Other,
-    showsBackgroundLocationIndicator: false,
-  });
+  await Notifications.cancelScheduledNotificationAsync('made-it-still').catch(() => {});
+  if (await Location.hasStartedLocationUpdatesAsync(OLD_STILL_TASK).catch(() => false))
+    await Location.stopLocationUpdatesAsync(OLD_STILL_TASK).catch(() => {});
 }
-export async function stopStillWatch() {
-  if (Platform.OS === 'web') return;
-  await Notifications.cancelScheduledNotificationAsync(STILL_NOTICE).catch(() => {});
-  if (await Location.hasStartedLocationUpdatesAsync(STILL_TASK).catch(() => false))
-    await Location.stopLocationUpdatesAsync(STILL_TASK).catch(() => {});
-}
-/** (Re)sets the "stopped moving" nudge for minutes from now, or ends the watch if it's over. */
-async function pushStillNudge(watch: MadeItWatch, prefs: typeof initialPreferences, now: number) {
-  const at = nextStillNudge(watch, prefs.madeItStillMinutes, now);
-  if (!at || !madeItDue(watch, prefs, now) || !prefs.madeItWhenStill) {
-    await stopStillWatch();
-    return;
-  }
-  const { person, presetId, title, body } = await madeItFor(prefs);
-  if (!person) return stopWatchingForArrival();
-  // The same identifier replaces the one already waiting.
-  await localNotice(
-    title,
-    body,
-    { kind: 'made-it', presetId },
-    Math.round((at - now) / 1000),
-    STILL_NOTICE,
-  );
-  await write(MADE_IT_KEY, { ...watch, stillDueAt: at } satisfies MadeItWatch);
-}
-async function handleStillMove() {
-  const now = Date.now();
-  const watch = await readWatch();
-  // Already asked (the nudge went off), or the watch ended: stop watching location.
-  if (!watch || madeItAsked(watch, now)) {
-    if (watch) await write<MadeItWatch | null>(MADE_IT_KEY, null);
-    return stopStillWatch();
-  }
-  await pushStillNudge(watch, await readPrefs(), now);
-}
+// Defined so iOS has somewhere to deliver an update from a watch still running; it ends it.
 if (Platform.OS !== 'web')
-  TaskManager.defineTask(STILL_TASK, ({ error }) =>
-    error ? Promise.resolve() : handleStillMove().catch(() => {}),
-  );
+  TaskManager.defineTask(OLD_STILL_TASK, () => endOldMadeItWatch().catch(() => {}));
 
 // ---- Arriving at a saved place ---------------------------------------------------------------
 
@@ -286,11 +195,14 @@ async function arrivedAt(place: Place, prefs: typeof initialPreferences, now: nu
   const startedAt = await read<number>(STARTED_KEY, 0);
   if (now - startedAt < MONITORING_SETTLE_MS) return;
   if (place.presetId) await highlightArrival(place.presetId).catch(() => {});
-  if (!activeOn(prefs, now)) return;
+  if (!activeOn(prefs, now) || !prefs.arrivalNotifications) return;
   // Already told them from here (checked in just before iOS noticed the arrival).
   const r = await readReminder();
   if (r?.source === 'checkedIn' && r.atPresetId === place.presetId && now - r.createdAt < 3600_000)
     return;
+  // The banner is still up and now offers this place first: it's the reminder. Only once it's
+  // been dismissed (or has ended) does a notification stand in.
+  if (await bannerOffersArrival()) return;
   const current = await read<ArrivalNotice | null>(ARRIVAL_KEY, null);
   if (arrivalDecision({ place, current, monitoringStartedAt: startedAt, now }) === 'skip') return;
   const [people, presets] = await Promise.all([
@@ -317,9 +229,6 @@ async function arrivedAt(place: Place, prefs: typeof initialPreferences, now: nu
     radius: place.radius,
     dueAt: now + dwell,
   });
-  // Arriving somewhere saved answers "Made it?", so "stopped moving" stops watching.
-  await write<MadeItWatch | null>(MADE_IT_KEY, null);
-  await stopStillWatch();
 }
 // ---- Temporary Check-In Anchor -------------------------------------------------------------
 

@@ -779,6 +779,7 @@ export function PresetGrid({
   longPressLabel = 'Edit',
   disabled = false,
   compact = false,
+  mini = false,
   actionLabel = 'Check in at',
   paged = false,
   bleed = 0,
@@ -792,6 +793,8 @@ export function PresetGrid({
   longPressLabel?: string;
   disabled?: boolean;
   compact?: boolean;
+  /** Small tiles, four to a row, for choosing a check-in rather than sending one. */
+  mini?: boolean;
   actionLabel?: string;
   /** Six tiles per page, swiped sideways, with page dots below once there's more than one. */
   paged?: boolean;
@@ -803,8 +806,9 @@ export function PresetGrid({
   const { isDark, colors } = useApp();
   // Always three equal columns. Extra tiles start a new row instead of stretching.
   const [width, setWidth] = React.useState(0);
-  const GAP = 12;
-  const tile = width ? Math.floor((width - GAP * 2) / 3) : undefined;
+  const GAP = mini ? 8 : 12;
+  const columns = mini ? 4 : 3;
+  const tile = width ? Math.floor((width - GAP * (columns - 1)) / columns) : undefined;
   const PAGE_SIZE = 6;
   const pages: Preset[][] = [];
   for (let i = 0; i < presets.length; i += PAGE_SIZE) pages.push(presets.slice(i, i + PAGE_SIZE));
@@ -836,24 +840,34 @@ export function PresetGrid({
         onLongPress={onLongPress ? () => onLongPress(p) : undefined}
         delayLongPress={400}
         style={({ pressed }) => ({
-          width: tile ?? '30%',
-          minHeight: compact ? 98 : 112,
-          borderRadius: 23,
-          padding: 13,
+          width: tile ?? (mini ? '22%' : '30%'),
+          minHeight: mini ? 68 : compact ? 98 : 112,
+          borderRadius: mini ? 16 : 23,
+          padding: mini ? 8 : 13,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: isDark ? accent.dark : accent.bg,
-          borderWidth: 1.5,
+          // Mini tiles mark the chosen one by fading the rest, with no border.
+          borderWidth: mini ? 0 : 1.5,
           borderColor: active ? colors.green : 'transparent',
-          opacity: pressed ? 0.65 : 1,
-          gap: 12,
+          opacity: pressed ? 0.65 : mini && selected && !active ? 0.4 : 1,
+          gap: mini ? 6 : 12,
         })}
       >
-        <Icon size={compact ? 28 : 31} color={isDark ? '#DAE5D5' : accent.ink} strokeWidth={1.5} />
-        <Txt weight="medium" style={{ fontSize: 13, lineHeight: 17, textAlign: 'center' }}>
+        <Icon
+          size={mini ? 20 : compact ? 28 : 31}
+          color={isDark ? '#DAE5D5' : accent.ink}
+          strokeWidth={mini ? 1.7 : 1.5}
+        />
+        <Txt
+          weight="medium"
+          numberOfLines={1}
+          style={{ fontSize: mini ? 11.5 : 13, lineHeight: mini ? 15 : 17, textAlign: 'center' }}
+        >
           {p.name}
         </Txt>
-        {p.favorite && !active && (
+        {/* Favourites are for sending; a mini tile only marks what's chosen. */}
+        {p.favorite && !active && !mini && (
           <View style={{ position: 'absolute', top: 9, right: 9 }}>
             <Star
               size={12}
@@ -866,14 +880,14 @@ export function PresetGrid({
           <View
             style={{
               position: 'absolute',
-              top: 8,
-              right: 8,
+              top: mini ? 5 : 8,
+              right: mini ? 5 : 8,
               backgroundColor: colors.green,
               borderRadius: 10,
               padding: 2,
             }}
           >
-            <Check size={11} color={colors.background} />
+            <Check size={mini ? 9 : 11} color={colors.background} />
           </View>
         )}
       </Pressable>
@@ -1031,6 +1045,7 @@ export function Row({
   onPress,
   right,
   danger,
+  compact = false,
 }: {
   title: string;
   subtitle?: React.ReactNode;
@@ -1038,14 +1053,16 @@ export function Row({
   onPress?: () => void;
   right?: React.ReactNode;
   danger?: boolean;
+  /** Closer to its neighbours, for a short sheet with several switches. */
+  compact?: boolean;
 }) {
   const { colors } = useApp();
   const layout: ViewStyle = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 17,
-    minHeight: 59,
+    paddingVertical: compact ? 9 : 17,
+    minHeight: compact ? 48 : 59,
   };
   const content = (
     <>
@@ -1105,9 +1122,12 @@ export function Field({
   strongLabel = false,
   clearable = false,
   clearButton = false,
+  hideLabel = false,
   ...props
 }: TextInputProps & {
   label: string;
+  /** Not shown (the screen already says what it's for); screen readers still hear it. */
+  hideLabel?: boolean;
   /** Multiline input that starts one line tall and grows with its text. */
   grow?: boolean;
   /** A bolder label, for forms where the headers should stand out. */
@@ -1127,9 +1147,14 @@ export function Field({
   };
   return (
     <View style={{ marginBottom: 20 }}>
-      <View style={[styles.between, { marginBottom: 9, minHeight: 20 }]}>
+      <View
+        style={[
+          styles.between,
+          hideLabel && !showClear ? { display: 'none' } : { marginBottom: 9, minHeight: 20 },
+        ]}
+      >
         <Txt weight={strongLabel ? 'bold' : 'medium'} style={{ fontSize: 13 }}>
-          {label}
+          {hideLabel ? '' : label}
         </Txt>
         {showClear && (
           <Pressable

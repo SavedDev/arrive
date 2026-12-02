@@ -16,6 +16,7 @@ export default function CheckInLink() {
     coming?: string;
     leaving?: string;
     call?: string;
+    text?: string;
   }>();
   const { colors } = useApp();
   const navigation = useNavigation();

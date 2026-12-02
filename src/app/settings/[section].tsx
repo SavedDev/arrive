@@ -16,12 +16,7 @@ import {
 } from '@/components/ui';
 import { hasAccessCached } from '@/lib/access';
 import { activityShortcuts, errorMessage } from '@/lib/domain';
-import {
-  requestMonitoring,
-  simulatePlaceEvent,
-  stopStillWatch,
-  testDepartureReminder,
-} from '@/lib/location';
+import { simulatePlaceEvent, testDepartureReminder } from '@/lib/location';
 import { cancelReminders, enableNotifications } from '@/lib/notifications';
 import {
   afterCheckIn,
@@ -48,11 +43,13 @@ import {
   type SmartStatus,
 } from '@/lib/smart-reminders';
 import { initialPreferences } from '@/lib/types';
+import { fonts } from '@/design/theme';
 import { useApp } from '@/state/app';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Bell, HelpCircle, Mail, Settings2, Shield, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, View, type ViewStyle } from 'react-native';
+import { AppState, Linking, Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -60,10 +57,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 export type SettingsSection =
-  'reminders' | 'permissions' | 'appearance' | 'privacy' | 'support' | 'developer';
+  'reminders' | 'notifications' | 'appearance' | 'privacy' | 'support' | 'developer';
 const titles: Record<SettingsSection, string> = {
   reminders: 'Smart Check-In',
-  permissions: 'Permissions',
+  notifications: 'Notifications',
   appearance: 'Appearance',
   privacy: 'Privacy & data',
   support: 'Help & support',
@@ -81,13 +78,14 @@ const WEEK = [
 ];
 /**
  * The words behind a Lock Screen button (Leaving or Homebound). Saved when you finish typing; an
- * empty field puts the default back.
+ * empty field puts the default back (for Leaving, that's the automatic message).
  */
 function ButtonMessage(props: {
   label: string;
   value: string;
   fallback: string;
   note: string;
+  placeholder?: string;
   onSave: (message: string) => void;
 }) {
   const [text, setText] = useState(props.value);
@@ -101,6 +99,7 @@ function ButtonMessage(props: {
       <Field
         label={props.label}
         value={text}
+        placeholder={props.placeholder}
         maxLength={500}
         onChangeText={setText}
         onEndEditing={save}
@@ -113,7 +112,7 @@ function ButtonMessage(props: {
     </View>
   );
 }
-function DayPicker({ days, onChange }: { days: number[]; onChange: (days: number[]) => void; }) {
+function DayPicker({ days, onChange }: { days: number[]; onChange: (days: number[]) => void }) {
   const { colors } = useApp();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -167,6 +166,27 @@ export default function SettingsSheet() {
     [confirmClear, setConfirmClear] = useState(false),
     [busy, setBusy] = useState(false);
   const [smartStatus, setSmartStatus] = useState<SmartStatus | null>(null);
+  // The phone's notification permission, shown (and asked for) in Notifications.
+  const [allowed, setAllowed] = useState<'granted' | 'denied' | 'undetermined'>('undetermined');
+  const refreshAllowed = () =>
+    Platform.OS === 'web'
+      ? Promise.resolve()
+      : Notifications.getPermissionsAsync()
+          .then(({ status }) =>
+            setAllowed(
+              status === 'granted' ? 'granted' : status === 'denied' ? 'denied' : 'undetermined',
+            ),
+          )
+          .catch(() => {});
+  useEffect(() => {
+    if (section !== 'notifications') return;
+    void refreshAllowed();
+    // Back from the phone's settings: show what changed there.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshAllowed();
+    });
+    return () => sub.remove();
+  }, [section]);
   // Smart Reminders only apply to someone who also has Arrive and has been paired.
   const partner = app.people.find((p) => p.smartPaired);
   const separation = separationTriggerOn(prefs);
@@ -192,7 +212,7 @@ export default function SettingsSheet() {
         setSmartStatus(status);
         if (runtimeError) setError(runtimeError);
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -215,10 +235,11 @@ export default function SettingsSheet() {
       ),
     ]);
     if (where === 'lockScreen')
-      return `Started${coming ? ' with Homebound' : ''}. Lock your phone to see it.${(await hasAccessCached())
+      return `Started${coming ? ' with Homebound' : ''}. Lock your phone to see it.${
+        (await hasAccessCached())
           ? ''
           : ' Arrive Plus isn’t active, so it ends when Arrive reopens.'
-        }`;
+      }`;
     throw new Error(
       `The Live Activity didn’t start: ${liveActivityProblem() || 'no reason given.'} A fallback notification is set for ${Math.max(1, prefs.reminderMinutes)} min.`,
     );
@@ -233,14 +254,17 @@ export default function SettingsSheet() {
     }
   }
   const title = titles[section] || 'Settings';
-  // The banner's call button phones your person, so it needs one with a number.
+  // The banner's call and message buttons reach your person, so they need one with a number.
   const callee = app.people[0];
   const canCall = !!callee && !!telUrl(callee.phone);
-  const callUnavailable = !callee
-    ? 'Add your person to use the call button.'
-    : !canCall
-      ? `Add a phone number for ${callee.name} to use the call button.`
-      : '';
+  const needsNumber = (button: string) =>
+    !callee
+      ? `Add your person to use the ${button}.`
+      : !canCall
+        ? `Add a phone number for ${callee.name} to use the ${button}.`
+        : '';
+  const callUnavailable = needsNumber('call button');
+  const textUnavailable = needsNumber('message button');
   const [toast, setToast] = useState('');
   // A copy of Home's banner preview, drawn exactly over it and above the dimmed backdrop, so
   // changes show at full brightness as they're made.
@@ -255,10 +279,12 @@ export default function SettingsSheet() {
           design={prefs.lockScreenStyle}
           showLabels={prefs.activityButtonLabels}
           showCall={prefs.activityCallButton && canCall}
+          showText={prefs.activityTextButton && canCall}
+          toBottom
           width={Number(pw)}
-          onReorder={() => { }}
-          onAppearance={() => { }}
-          onDragChange={() => { }}
+          onReorder={() => {}}
+          onAppearance={() => {}}
+          onDragChange={() => {}}
         />
       </Glide>
     ) : undefined;
@@ -412,7 +438,8 @@ export default function SettingsSheet() {
                     label="“Leaving” message"
                     value={prefs.leavingMessage}
                     fallback={initialPreferences.leavingMessage}
-                    note="Sent from your Lock Screen when you leave somewhere you checked in. [location] becomes that place, like “Leaving Work now”."
+                    placeholder="Leaving work now"
+                    note="Sent from your Lock Screen when you leave somewhere you checked in. Leave it empty and Arrive names that place for you, like “Leaving work now”. Anything you write is sent as written."
                     onSave={(leavingMessage) => run(() => app.updatePrefs({ leavingMessage }))}
                   />
                   <ButtonMessage
@@ -422,49 +449,6 @@ export default function SettingsSheet() {
                     note="Sent from your Lock Screen when you're heading home. It shows only when you've saved Home and aren't there. Your Home check-in is for when you get there."
                     onSave={(comingMessage) => run(() => app.updatePrefs({ comingMessage }))}
                   />
-                  {/* After "Coming": arriving at a saved place always asks "Made it?". This
-                      also asks once you've stopped moving anywhere else. */}
-                  <Row
-                    title="Ask “Made it?” when I stop"
-                    subtitle={
-                      <>
-                        After you send Leaving or Homebound, Arrive asks once you&apos;ve stayed in
-                        one spot for {prefs.madeItStillMinutes} min. Arriving at one of your{' '}
-                        <PlacesLink>saved places</PlacesLink> always asks right away.
-                      </>
-                    }
-                    right={
-                      <Toggle
-                        label="Ask Made it when I stop"
-                        value={prefs.madeItWhenStill}
-                        onChange={(v) =>
-                          run(async () => {
-                            // Needs Always location and notifications; asks for them if needed.
-                            if (v) await requestMonitoring();
-                            else await stopStillWatch();
-                            await app.updatePrefs({ madeItWhenStill: v });
-                          })
-                        }
-                      />
-                    }
-                  />
-                  {prefs.madeItWhenStill && (
-                    <>
-                      <Txt weight="medium" style={{ fontSize: 13, marginTop: 4, marginBottom: 9 }}>
-                        Ask after staying put for
-                      </Txt>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        {([5, 10, 15] as const).map((n) => (
-                          <Chip
-                            key={n}
-                            label={`${n} min`}
-                            active={prefs.madeItStillMinutes === n}
-                            onPress={() => run(() => app.updatePrefs({ madeItStillMinutes: n }))}
-                          />
-                        ))}
-                      </View>
-                    </>
-                  )}
                 </>
               )}
             </>
@@ -587,24 +571,83 @@ export default function SettingsSheet() {
           )}
         </>
       )}
-      {section === 'permissions' && (
+      {section === 'notifications' && (
         <>
+          {/* The phone's own switch first: without it, none of the ones below can show. */}
           <Row
-            title="Enable local notifications"
-            subtitle="Reminders when you leave a place or make it home"
+            title={allowed === 'granted' ? 'Notifications are on' : 'Notifications are off'}
+            subtitle={
+              Platform.OS === 'web'
+                ? 'Notifications are available in the iPhone app.'
+                : allowed === 'granted'
+                  ? 'Turn them off in your phone’s settings.'
+                  : allowed === 'denied'
+                    ? 'Tap to turn them on in your phone’s settings.'
+                    : 'Tap to allow them.'
+            }
             icon={Bell}
-            onPress={() =>
-              run(async () => {
-                await enableNotifications();
-                setNote('Local notifications are enabled.');
-              })
+            onPress={
+              Platform.OS === 'web'
+                ? undefined
+                : () =>
+                    run(async () => {
+                      try {
+                        if (allowed === 'undetermined') await enableNotifications();
+                        else await Linking.openSettings();
+                      } finally {
+                        await refreshAllowed();
+                      }
+                    })
             }
           />
           <Row
             title="Open phone settings"
-            subtitle="Location, notifications, and contacts access"
+            subtitle="Location and contacts access too"
             icon={Settings2}
             onPress={() => run(() => Linking.openSettings())}
+          />
+          <Section title="Notify me" />
+          <Row
+            compact
+            title="When you arrive"
+            subtitle={
+              <>
+                A reminder to text{' '}
+                {callee?.name.trim() ? (
+                  <Text style={{ fontFamily: fonts.bold }}>{callee.name.trim()}</Text>
+                ) : (
+                  'your person'
+                )}{' '}
+                when you get home, or to one of your <PlacesLink>places</PlacesLink>
+              </>
+            }
+            right={
+              <Toggle
+                label="When you arrive"
+                value={prefs.arrivalNotifications}
+                onChange={(arrivalNotifications) =>
+                  run(() => app.updatePrefs({ arrivalNotifications }))
+                }
+              />
+            }
+          />
+          <Row
+            compact
+            title="When you leave"
+            subtitle="A reminder to check in, if your Lock Screen banner doesn’t show up"
+            right={
+              <Toggle
+                label="When you leave"
+                value={prefs.bannerFallbackNotifications}
+                onChange={(bannerFallbackNotifications) =>
+                  run(async () => {
+                    await app.updatePrefs({ bannerFallbackNotifications });
+                    // One already waiting goes too.
+                    if (!bannerFallbackNotifications) await cancelReminders();
+                  })
+                }
+              />
+            }
           />
         </>
       )}
@@ -623,9 +666,12 @@ export default function SettingsSheet() {
               })
             }
           />
+          {/* Room between the design picker and the switches below it. */}
+          <View style={{ height: 14 }} />
           <Row
+            compact
             title="Button labels"
-            subtitle="Show check-in names underneath the banner icons"
+            subtitle="Names underneath the banner icons"
             right={
               <Toggle
                 label="Button labels"
@@ -640,8 +686,9 @@ export default function SettingsSheet() {
             }
           />
           <Row
+            compact
             title="Call button"
-            subtitle="Add a button to call your person from the banner"
+            subtitle="Call your person from the banner"
             right={
               // Off and greyed out until there's a number to call. A disabled switch swallows
               // taps on iOS, so a cover over it hears the tap and says what's missing.
@@ -662,6 +709,34 @@ export default function SettingsSheet() {
                     accessibilityRole="button"
                     accessibilityLabel={`Call button unavailable. ${callUnavailable}`}
                     onPress={() => setToast(callUnavailable)}
+                    style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+                  />
+                )}
+              </View>
+            }
+          />
+          <Row
+            compact
+            title="Message button"
+            subtitle="Text your person from the banner"
+            right={
+              <View>
+                <Toggle
+                  label="Message button"
+                  disabled={!!textUnavailable}
+                  value={prefs.activityTextButton && !textUnavailable}
+                  onChange={(activityTextButton) =>
+                    run(async () => {
+                      await app.updatePrefs({ activityTextButton });
+                      await reconcileReminder();
+                    })
+                  }
+                />
+                {!!textUnavailable && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Message button unavailable. ${textUnavailable}`}
+                    onPress={() => setToast(textUnavailable)}
                     style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                   />
                 )}
@@ -720,7 +795,7 @@ export default function SettingsSheet() {
             onPress={
               process.env.EXPO_PUBLIC_SUPPORT_EMAIL
                 ? () =>
-                  run(() => Linking.openURL(`mailto:${process.env.EXPO_PUBLIC_SUPPORT_EMAIL}`))
+                    run(() => Linking.openURL(`mailto:${process.env.EXPO_PUBLIC_SUPPORT_EMAIL}`))
                 : undefined
             }
           />

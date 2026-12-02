@@ -26,7 +26,8 @@ export default function People() {
         },
       }}
     >
-      <ShareBanner onError={setError} style={{ marginBottom: 20 }} />
+      {/* Here the yellow runs the other way: strongest on the left. */}
+      <ShareBanner reverse onError={setError} style={{ marginBottom: 20 }} />
       {/* Arrive keeps one person; adding someone else replaces them, after asking. */}
       {person ? (
         <Pressable

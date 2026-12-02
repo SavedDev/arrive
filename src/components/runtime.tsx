@@ -1,5 +1,5 @@
 import { initializeNotifications } from '@/lib/notifications';
-import { syncGeofences } from '@/lib/location';
+import { endOldMadeItWatch, syncGeofences } from '@/lib/location';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
@@ -88,6 +88,7 @@ export function Runtime() {
   useEffect(() => {
     if (!ready) return;
     void syncGeofences(places).catch(() => {});
+    void endOldMadeItWatch().catch(() => {});
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void syncGeofences(places).catch(() => {});

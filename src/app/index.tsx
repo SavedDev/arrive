@@ -8,7 +8,7 @@ import { Wordmark } from '@/components/wordmark';
 import { useAccess } from '@/lib/access';
 import { activityPresets, activityShortcuts } from '@/lib/domain';
 import { hideSplash } from '@/lib/launch-splash';
-import { onSendRequest, telUrl } from '@/lib/send-request';
+import { onSendRequest, smsUrl, telUrl } from '@/lib/send-request';
 import { useApp } from '@/state/app';
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, useFocusEffect } from 'expo-router';
@@ -40,6 +40,9 @@ function whenOnScreen(fn: () => void) {
   });
 }
 
+/** TEMP: hides Home's "Always location is off" warning. Remove to bring it back. */
+const HIDE_LOCATION_WARNING = true;
+
 export default function Home() {
   const app = useApp();
   const { colors, isDark, prefs, presets, people } = app;
@@ -50,19 +53,22 @@ export default function Home() {
   const checkIn = useSendCheckIn();
   const [shareError, setShareError] = useState('');
   const location = useAlwaysLocationOff();
-  const locationOff = location.off;
+  // TEMP: the "Always location is off" warning is hidden for now. Set back to `location.off`.
+  const locationOff = HIDE_LOCATION_WARNING ? false : location.off;
   const edit = (id: string) => router.push({ pathname: '/preset', params: { id } });
   // Sends asked for from outside Home: the Lock Screen reminder, the widget, a notification.
   const { send } = checkIn;
   useEffect(
     () =>
       onSendRequest((r) => {
-        if (r.call) {
+        if (r.call || r.text) {
           // The banner's call button: iOS asks "Call …?" itself, so nothing is dialled silently.
+          // Its message button opens your conversation in Messages with nothing typed; you
+          // write and send it yourself. Neither is a check-in, so neither is recorded.
           const person =
             people.find((c) => c.id === r.recipientId) ??
             people.find((c) => c.id === prefs.defaultRecipient);
-          const url = person && telUrl(person.phone);
+          const url = person && (r.call ? telUrl(person.phone) : smsUrl(person.phone));
           if (!url) return hideSplash();
           return whenOnScreen(() => {
             void Linking.openURL(url)
@@ -116,7 +122,7 @@ export default function Home() {
   const maxScrollY = useRef(0);
   const preview = useRef<ViewInstance>(null);
   const restoreY = useRef<number | null>(null);
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const { height: windowHeight } = useWindowDimensions();
   // Glides back to where Home was before Appearance opened.
   const restore = useCallback(() => {
     const y = restoreY.current;
@@ -286,20 +292,21 @@ export default function Home() {
       />
       {/* The Lock Screen banner sits at the bottom of Home. */}
       <View style={{ flex: 1, minHeight: 8 }} />
-      {/* When there's no location warning up top, the space goes to inviting someone. */}
-      {/* 95% of the screen's width: a little wider than the page's 25-point side padding. */}
-      {!locationOff && (
-        <ShareBanner
-          onError={setShareError}
-          style={{ marginBottom: 16, marginHorizontal: Math.min(0, windowWidth * 0.025 - 25) }}
-        />
-      )}
-      <View ref={preview} collapsable={false}>
+      {/* When there's no location warning up top, the space goes to inviting someone, just
+          above the banner preview (whose panel brings 20 points of its own above it). */}
+      {/* TEMP: grey-to-white on Home, to compare with the yellow (Your person keeps it). */}
+      {!locationOff && <ShareBanner white onError={setShareError} style={{ marginBottom: -6 }} />}
+      {/* Full width and to the bottom: past the page's 25-point side padding and 36-point bottom
+          padding, to the screen's edges. Measured as a whole, so Appearance's copy of the preview
+          lines up over it. */}
+      <View ref={preview} collapsable={false} style={{ marginHorizontal: -25, marginBottom: -36 }}>
         <ActivityBannerPreview
+          toBottom
           presets={bannerPresets}
           design={prefs.lockScreenStyle}
           showLabels={prefs.activityButtonLabels}
           showCall={prefs.activityCallButton && !!defaultPerson && !!telUrl(defaultPerson.phone)}
+          showText={prefs.activityTextButton && !!defaultPerson && !!smsUrl(defaultPerson.phone)}
           onDragChange={setBannerDragging}
           onAppearance={openAppearance}
           onReorder={(shownIds) => {

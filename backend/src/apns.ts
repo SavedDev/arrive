@@ -70,7 +70,8 @@ async function send(
 export type Trigger = 'separation' | 'departure';
 const TITLES: Record<Trigger, string> = {
   separation: 'Went separate ways? Check in.',
-  departure: 'Heading somewhere? Check in.',
+  // Not "Heading somewhere?": it read like Arrive was watching where you go.
+  departure: 'Check in?',
 };
 export function pushToStartPayload(
   sessionId: string,

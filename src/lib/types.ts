@@ -112,15 +112,11 @@ export type Preferences = {
    * heading-home status, not an arrival, so it's kept apart from the Home check-in.
    */
   comingMessage: string;
-  /** What "Leaving" sends. "[location]" becomes where you last checked in, e.g. "Work". */
-  leavingMessage: string;
   /**
-   * After "Coming", also ask "Made it?" once you've stayed in one spot this long, anywhere
-   * (arriving at a remembered place always asks right away). Watches location for up to 3 hours.
+   * What "Leaving" sends, as written. Empty: Arrive writes it, naming where you last checked
+   * in, e.g. "Leaving work now".
    */
-  madeItWhenStill: boolean;
-  /** Minutes in one spot before that "Made it?". */
-  madeItStillMinutes: 5 | 10 | 15;
+  leavingMessage: string;
   /** Trigger: going separate ways from the paired person. Location leaves the phone only then. */
   smartReminders: boolean;
   /** Show the active reminder on the Lock Screen (a Live Activity) instead of only a notification. */
@@ -133,6 +129,15 @@ export type Preferences = {
   activityButtonLabels: boolean;
   /** Add a button to the Lock Screen banner that calls the reminder's person. */
   activityCallButton: boolean;
+  /**
+   * Add a button that opens Messages to your person with nothing filled in: a plain text, not
+   * a check-in, so it isn't recorded and leaves the banner as it is.
+   */
+  activityTextButton: boolean;
+  /** Notify "Let Sarah know you're home" on reaching a remembered place, once the banner's gone. */
+  arrivalNotifications: boolean;
+  /** One notification after you leave somewhere, when the Lock Screen banner can't start. */
+  bannerFallbackNotifications: boolean;
   pausedUntil: number;
   onboardingDone: boolean;
   theme: 'system' | 'light' | 'dark';
@@ -171,21 +176,22 @@ export type Visit = {
 export const initialPreferences: Preferences = {
   defaultRecipient: '',
   defaultPreset: '',
-  defaultMessage: "I've arrived safely! ❤️",
-  reminderMinutes: 5,
+  defaultMessage: "Hey, I'm here now! ❤️",
+  reminderMinutes: 1,
   smartCheckIn: true,
   activeDays: [0, 1, 2, 3, 4, 5, 6],
   departureReminders: true,
   comingMessage: 'Coming home now ❤️',
-  leavingMessage: 'Leaving [location] now',
-  madeItWhenStill: false,
-  madeItStillMinutes: 10,
+  leavingMessage: '',
   smartReminders: false,
   lockScreenReminder: true,
   lockScreenStyle: 'soft',
   activityPresetOrder: [],
   activityButtonLabels: true,
-  activityCallButton: false,
+  activityCallButton: true,
+  activityTextButton: true,
+  arrivalNotifications: true,
+  bannerFallbackNotifications: true,
   pausedUntil: 0,
   onboardingDone: false,
   theme: 'system',
@@ -204,7 +210,7 @@ export const initialPresets: Preset[] = [
     name: 'Work',
     icon: 'work',
     color: 'lavender',
-    message: "I've arrived at work! Have a lovely day ❤️",
+    message: "I've arrived at work! Talk later ❤️",
     favorite: true,
   },
   {
@@ -220,7 +226,7 @@ export const initialPresets: Preset[] = [
     name: 'Home',
     icon: 'home',
     color: 'peach',
-    message: "I'm home safe and sound! ❤️",
+    message: 'Hey, just got home! ❤️',
   },
   { id: 'gym', name: 'Gym', icon: 'gym', color: 'mint', message: "I've arrived at the gym! 💪" },
   {

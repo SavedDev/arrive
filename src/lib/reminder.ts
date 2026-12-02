@@ -95,6 +95,15 @@ export function createReminder(
     updatedAt: now,
   };
 }
+/**
+ * Arriving somewhere while a traveling banner is still on the Lock Screen: the banner moves that
+ * place's check-in first, so no arrival notification is needed. A "checked in" banner doesn't
+ * offer arrivals, and a dismissed or ended one is gone, so those still get the notification.
+ * `running` is how many Live Activities iOS reports, since one the service pushed may not be in
+ * local state yet.
+ */
+export const bannerCoversArrival = (running: number, r: Reminder | null) =>
+  running > 0 && !(isOpen(r) && r.source === 'checkedIn');
 /** Showing on the Lock Screen right now: a remote one only once its pushed banner was adopted. */
 export const isOnLockScreen = (r: Reminder | null): r is Reminder =>
   isShowing(r) && (!r.remote || !!r.activityId);

@@ -3,13 +3,13 @@ import { router, type Href } from 'expo-router';
 import Constants from 'expo-constants';
 import {
   Bell,
+  BellRing,
   Clock,
   Crown,
   HelpCircle,
   FlaskConical,
   MapPin,
   Shield,
-  SlidersHorizontal,
   Users,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -30,7 +30,7 @@ export default function Settings() {
     { title: 'Locations', icon: MapPin, href: '/locations' },
     { title: 'Smart Check-In', icon: Bell, href: section('reminders') },
     { title: 'History', icon: Clock, href: '/history' },
-    { title: 'Permissions', icon: SlidersHorizontal, href: section('permissions') },
+    { title: 'Notifications', icon: BellRing, href: section('notifications') },
     { title: 'Arrive Plus', icon: Crown, href: '/subscription' },
     { title: 'Privacy & data', icon: Shield, href: section('privacy') },
     { title: 'Help & support', icon: HelpCircle, href: section('support') },

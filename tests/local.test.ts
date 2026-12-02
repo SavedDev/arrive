@@ -328,8 +328,22 @@ test('the banner call button asks to call a person and never sends a check-in', 
   assert.equal(telUrl('+1 (555) 010-2030'), 'tel:+15550102030');
   assert.equal(telUrl(''), null);
   const { initialPreferences } = await import('../src/lib/types');
-  // Off until someone turns it on in Appearance.
-  assert.equal(initialPreferences.activityCallButton, false);
+  // On unless someone turns it off in Appearance.
+  assert.equal(initialPreferences.activityCallButton, true);
+});
+
+test('the banner message button opens Messages empty and is never a check-in', async () => {
+  const { checkInLinkQuery, sendRequestFromQuery, smsUrl } =
+    await import('../src/lib/send-request');
+  const text = sendRequestFromQuery(
+    checkInLinkQuery('arrive://check-in?from=reminder&text=1&recipient=p1')!,
+  );
+  // No check-in named and no default to fall back on: nothing is sent or recorded.
+  assert.deepEqual(text, { presetId: '', text: true, recipientId: 'p1', fromReminder: true });
+  assert.equal(smsUrl('+1 (555) 010-2030'), 'sms:+15550102030');
+  assert.equal(smsUrl(''), null);
+  const { initialPreferences } = await import('../src/lib/types');
+  assert.equal(initialPreferences.activityTextButton, true);
 });
 
 test('every check-in icon has a Lock Screen image of the same Lucide glyph', async () => {
@@ -426,42 +440,6 @@ test('paywall wording comes from the store’s offer', async () => {
   assert.equal(cachedAccessValid({ ...renewing, active: false }, now), false);
 });
 
-test('"Made it?": asked only within 3 hours of Leaving or Homebound, naming the person', async () => {
-  const { MADE_IT_WINDOW_MS, madeItDue, madeItNotice } = await import('../src/lib/smart-checkin');
-  const on = { smartCheckIn: true };
-  const watch = { startedAt: 1_000_000 };
-  assert.equal(madeItDue(watch, on, watch.startedAt + 20 * 60_000), true);
-  assert.equal(madeItDue(watch, on, watch.startedAt + MADE_IT_WINDOW_MS), true);
-  // Too late, nothing to watch, Smart Check-In off, or a clock that went backwards: no nudge.
-  assert.equal(madeItDue(watch, on, watch.startedAt + MADE_IT_WINDOW_MS + 1), false);
-  assert.equal(madeItDue(null, on, watch.startedAt), false);
-  assert.equal(madeItDue(watch, { smartCheckIn: false }, watch.startedAt + 60_000), false);
-  assert.equal(madeItDue(watch, on, watch.startedAt - 1), false);
-  assert.deepEqual(madeItNotice('Sarah', 'Home'), {
-    title: 'Made it? Let Sarah know.',
-    body: 'Tap to send your Home check-in.',
-  });
-  assert.deepEqual(madeItNotice(' ', undefined), {
-    title: 'Made it? Let your person know.',
-    body: 'Tap to send a check-in.',
-  });
-});
-
-test('"Made it?" when stopped: each move pushes it later, never past 3 hours, and asks once', async () => {
-  const { MADE_IT_WINDOW_MS, madeItAsked, nextStillNudge } =
-    await import('../src/lib/smart-checkin');
-  const watch = { startedAt: 0 };
-  // Moving 20 minutes in, with 10 minutes still: due at 30 minutes.
-  assert.equal(nextStillNudge(watch, 10, 20 * 60_000), 30 * 60_000);
-  // A move near the end that would set it past the window drops it instead.
-  assert.equal(nextStillNudge(watch, 10, MADE_IT_WINDOW_MS - 5 * 60_000), null);
-  assert.equal(nextStillNudge(watch, 5, MADE_IT_WINDOW_MS - 5 * 60_000), MADE_IT_WINDOW_MS);
-  // Once its time has passed it has gone off, so arriving somewhere doesn't ask again.
-  assert.equal(madeItAsked({ startedAt: 0, stillDueAt: 30 * 60_000 }, 31 * 60_000), true);
-  assert.equal(madeItAsked({ startedAt: 0, stillDueAt: 30 * 60_000 }, 29 * 60_000), false);
-  assert.equal(madeItAsked({ startedAt: 0 }, 31 * 60_000), false);
-});
-
 test('a departure the service starts by push never gets a second banner from Arrive', async () => {
   const { CHECKED_IN_LIFETIME, isOnLockScreen } = await import('../src/lib/reminder');
   const remote = createReminder(
@@ -487,8 +465,15 @@ test('a departure the service starts by push never gets a second banner from Arr
 
 test('Leaving names where you checked in, and drops the placeholder when there is none', async () => {
   const { leavingText } = await import('../src/lib/domain');
-  assert.equal(leavingText('Leaving [location] now', 'Work'), 'Leaving Work now');
-  assert.equal(leavingText('Leaving [location] now', ''), 'Leaving now');
+  // Empty: Arrive names the place itself, or leaves it out (after Other).
+  assert.equal(leavingText('', 'Work'), 'Leaving work now');
+  assert.equal(leavingText('  ', 'Grocery Store'), 'Leaving grocery store now');
+  assert.equal(leavingText('', ''), 'Leaving now');
+  assert.equal(leavingText('', undefined), 'Leaving now');
+  // Your own words go as written.
+  assert.equal(leavingText('Off to see you ❤️', 'Work'), 'Off to see you ❤️');
+  // A placeholder kept from an older version still fills in.
+  assert.equal(leavingText('Leaving [location] now', 'Work'), 'Leaving work now');
   assert.equal(leavingText('On my way from [Location]', undefined), 'On my way from');
   assert.equal(leavingText('Heading out ❤️', 'Gym'), 'Heading out ❤️');
 });
@@ -536,6 +521,30 @@ test('arriving at a saved place: one notification, not when passing by, settling
     title: 'Let Sarah know you made it to Work',
   });
   assert.deepEqual(arrivalNotice('Sarah', 'Home', true), {
-    title: 'Let Sarah know you made it Home',
+    title: 'Let Sarah know you’re home',
   });
+});
+
+test('arriving: a notification only once the traveling banner is gone', async () => {
+  const { bannerCoversArrival, createReminder, transition } = await import('../src/lib/reminder');
+  const now = 1_000_000;
+  const travel = transition(
+    createReminder({ id: 'a', source: 'smart', recipientId: 'p' }, now),
+    { type: 'activate', activityId: 'x' },
+    now,
+  );
+  // The banner is up and moves Home first: no notification.
+  assert.equal(bannerCoversArrival(1, travel), true);
+  // One the service pushed that Arrive hasn't adopted yet still counts.
+  assert.equal(bannerCoversArrival(1, null), true);
+  // Dismissed (nothing on the Lock Screen any more), or it ended: notify.
+  assert.equal(bannerCoversArrival(0, transition(travel, { type: 'dismiss' }, now)), false);
+  assert.equal(bannerCoversArrival(0, null), false);
+  // A "checked in" banner doesn't offer arrivals: notify.
+  const checkedIn = transition(
+    createReminder({ id: 'b', source: 'checkedIn', recipientId: 'p' }, now),
+    { type: 'activate', activityId: 'y' },
+    now,
+  );
+  assert.equal(bannerCoversArrival(1, checkedIn), false);
 });

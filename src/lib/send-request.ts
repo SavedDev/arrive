@@ -15,6 +15,8 @@ export type SendRequest = {
   leaving?: boolean;
   /** The banner's call button: phone this person instead of sending a check-in. */
   call?: boolean;
+  /** The banner's message button: open Messages to this person, empty. Not a check-in. */
+  text?: boolean;
 };
 
 let pending: SendRequest | null = null;
@@ -47,10 +49,10 @@ export function onSendRequest(fn: (r: SendRequest) => void) {
 export function sendRequestFromQuery(query: Record<string, string | undefined>): SendRequest {
   // An uncertain arrival chooses no destination; the person picks one on Home.
   const choose = query.choose === '1';
-  if (query.call === '1')
+  if (query.call === '1' || query.text === '1')
     return {
       presetId: '',
-      call: true,
+      ...(query.call === '1' ? { call: true } : { text: true }),
       recipientId: query.recipient || undefined,
       fromReminder: query.from === 'reminder',
     };
@@ -95,4 +97,9 @@ export function checkInLinkQuery(link: string): Record<string, string> | null {
 export function telUrl(phone: string) {
   const number = phone.replace(/[^\d+*#]/g, '');
   return /\d/.test(number) ? `tel:${number}` : null;
+}
+/** An sms: link that opens your conversation in Messages, with nothing typed. */
+export function smsUrl(phone: string) {
+  const number = phone.replace(/[^\d+]/g, '');
+  return /\d/.test(number) ? `sms:${number}` : null;
 }

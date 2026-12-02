@@ -25,10 +25,7 @@ test('push-to-start payload matches expo-widgets ActivityKit content state', () 
 test('a departure gets its own wording in the same Smart Check-In banner', () => {
   const payload = pushToStartPayload('session-2', 42, 'departure');
   assert.equal(payload.aps['content-state'].name, 'ArriveReminder');
-  assert.equal(
-    JSON.parse(payload.aps['content-state'].props).title,
-    'Heading somewhere? Check in.',
-  );
+  assert.equal(JSON.parse(payload.aps['content-state'].props).title, 'Check in?');
 });
 
 test('Coming is in the pushed banner only for a departure from the last check-in spot', () => {

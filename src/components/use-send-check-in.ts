@@ -4,10 +4,9 @@ import { historyForResult } from '@/lib/composer';
 import { errorMessage, leavingText } from '@/lib/domain';
 import {
   anchorHere,
+  cancelArrivalNotice,
   clearAnchor,
   markManualArrival,
-  stopWatchingForArrival,
-  watchForArrival,
 } from '@/lib/location';
 import { openComposer } from '@/lib/messaging';
 import { confirmSend } from '@/lib/notifications';
@@ -120,10 +119,8 @@ export function useSendCheckIn() {
         if (departing) void clearAnchor(app.places).catch(() => {});
         else if (app.prefs.smartCheckIn && app.prefs.departureReminders)
           void anchorHere(app.places).catch(() => {});
-        // Leaving or Homebound means a second check-in is due when you get there ("Made it?"
-        // if you stop moving, when that's on). Any arrival means you've told them, so a pending
-        // arrival notification is withdrawn too.
-        void (departing ? watchForArrival() : stopWatchingForArrival()).catch(() => {});
+        // Any arrival means you've told them, so a pending arrival notification is withdrawn.
+        if (!departing) void cancelArrivalNotice().catch(() => {});
         await Promise.allSettled([
           departing ? Promise.resolve() : markManualArrival(preset.id),
           confirmSend(entry),

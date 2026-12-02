@@ -1,10 +1,10 @@
 import {
   Button,
   Card,
-  Chip,
   ConfirmDialog,
   Field,
   IconButton,
+  PresetGrid,
   Row,
   Screen,
   Section,
@@ -13,7 +13,7 @@ import {
   goBack,
   styles,
 } from '@/components/ui';
-import { errorMessage, validCoordinates } from '@/lib/domain';
+import { OTHER_PRESET_ID, errorMessage, validCoordinates } from '@/lib/domain';
 import { onMapPicked, setMapStart } from '@/lib/map-picker';
 import { requestMonitoring, syncGeofences } from '@/lib/location';
 import {
@@ -29,7 +29,7 @@ import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import { LocateFixed, Map as MapIcon, MapPin, Search, Trash2 } from 'lucide-react-native';
+import { ChevronDown, LocateFixed, Map as MapIcon, MapPin, Search, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 type Coordinate = { latitude: number; longitude: number };
@@ -39,10 +39,20 @@ export default function LocationEditor() {
   const existing = app.places.find((p) => p.id === id);
   // "Add Home" from the Locations list starts with the name and Home check-in filled in.
   const homePreset = home === '1' ? app.presets.find((p) => p.id === 'home') : undefined;
+  // Other is for wherever you are, not a saved place (unless this place already uses it).
+  const choices = app.presets.filter(
+    (p) => p.id !== OTHER_PRESET_ID || p.id === existing?.presetId,
+  );
   const [editorId] = useState(() => existing?.id || Crypto.randomUUID());
   const [start] = useState(() => ({
     name: existing?.name || (home === '1' ? 'Home' : ''),
-    presetId: existing?.presetId || homePreset?.id || app.presets[0]?.id || '',
+    // A new place starts with no check-in chosen; choosing one names the place.
+    presetId: existing?.presetId || homePreset?.id || '',
+    // A new place is remembered from the start, unless it can't be: the web can't watch places,
+    // and iOS watches at most 20.
+    enabled: existing
+      ? existing.enabled
+      : Platform.OS !== 'web' && app.places.filter((p) => p.enabled).length < 20,
   }));
   const [name, setName] = useState(start.name),
     [address, setAddress] = useState(existing?.address || ''),
@@ -50,7 +60,7 @@ export default function LocationEditor() {
       existing ? { latitude: existing.latitude, longitude: existing.longitude } : undefined,
     );
   const [preset, setPreset] = useState(start.presetId),
-    [enabled, setEnabled] = useState(existing?.enabled || false),
+    [enabled, setEnabled] = useState(start.enabled),
     departure = existing?.departureReminder || false;
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<PlaceSuggestion[]>([]),
@@ -58,7 +68,8 @@ export default function LocationEditor() {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [deleting, setDeleting] = useState(false),
-    [leaving, setLeaving] = useState(false);
+    [leaving, setLeaving] = useState(false),
+    [smartOpen, setSmartOpen] = useState(false);
   const navigation = useNavigation();
   const [discard, setDiscard] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
   // Edits in progress: Save turns on, and closing the sheet asks first.
@@ -68,7 +79,7 @@ export default function LocationEditor() {
     coordinate?.latitude !== existing?.latitude ||
     coordinate?.longitude !== existing?.longitude ||
     preset !== start.presetId ||
-    enabled !== (existing?.enabled || false) ||
+    enabled !== start.enabled ||
     departure !== (existing?.departureReminder || false);
   // Once you choose to discard, the guard steps aside and the close goes through.
   const [discarded, setDiscarded] = useState<typeof discard>(null);
@@ -188,7 +199,10 @@ export default function LocationEditor() {
         throw new Error(
           'Search for an address, use your current location, or set the pin in the map.',
         );
-      if (!preset) throw new Error('Create a check-in first.');
+      if (!preset)
+        throw new Error(
+          choices.length ? 'Choose a check-in for this place.' : 'Create a check-in first.',
+        );
       if (enabled) await requestMonitoring();
       const p: Place = {
         id: editorId,
@@ -341,28 +355,53 @@ export default function LocationEditor() {
         You can drag the pin on the map to mark the exact spot.
       </Txt>
       <Section title="Your check-in" />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {app.presets.map((p) => (
-          <Chip
-            key={p.id}
-            label={p.name}
-            active={preset === p.id}
-            onPress={() => setPreset(p.id)}
-          />
-        ))}
-      </View>
-      <Section title="Smart Check-In" />
-      <Row
-        title="Remember this place"
-        subtitle="When you leave, Arrive reminds you on your Lock Screen to check in. Needs location access set to Always."
-        right={<Toggle value={enabled} onChange={setEnabled} label="Remember this place" />}
+      {/* Small versions of Home's tiles, with the chosen one marked. */}
+      <PresetGrid
+        mini
+        presets={choices}
+        selected={preset}
+        actionLabel="Choose"
+        onSelect={(p) => {
+          setPreset(p.id);
+          // The place takes the check-in's name, unless you've typed one of your own.
+          const typed = name.trim();
+          if (!typed || app.presets.some((x) => x.name === typed)) setName(p.name);
+        }}
       />
-      <Txt
-        tone="muted"
-        style={{ textAlign: 'center', fontSize: 11, lineHeight: 18, marginTop: 18 }}
+      {/* Tucked away under its heading: it's on for a new place, so most people never need it. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Smart Check-In"
+        accessibilityState={{ expanded: smartOpen }}
+        onPress={() => setSmartOpen((o) => !o)}
+        style={({ pressed }) => [
+          styles.between,
+          { marginTop: 22, marginBottom: 10, opacity: pressed ? 0.6 : 1 },
+        ]}
       >
-        Your location is never shared.
-      </Txt>
+        <Txt weight="rounded" style={{ fontSize: 21, lineHeight: 29 }}>
+          Smart Check-In
+        </Txt>
+        {/* Turned on a wrapper: on the web the icon passes its style down to its path too. */}
+        <View style={{ transform: [{ rotate: smartOpen ? '180deg' : '0deg' }] }}>
+          <ChevronDown size={22} color={app.colors.muted} />
+        </View>
+      </Pressable>
+      {smartOpen && (
+        <>
+          <Row
+            title="Remember this place"
+            subtitle="When you leave, Arrive reminds you on your Lock Screen to check in. Needs location access set to Always."
+            right={<Toggle value={enabled} onChange={setEnabled} label="Remember this place" />}
+          />
+          <Txt
+            tone="muted"
+            style={{ textAlign: 'center', fontSize: 11, lineHeight: 18, marginTop: 18 }}
+          >
+            Your location is never shared.
+          </Txt>
+        </>
+      )}
       <ConfirmDialog
         visible={!!discard}
         title="Discard your changes?"

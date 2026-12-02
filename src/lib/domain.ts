@@ -11,7 +11,8 @@ export function validatePreset(p: Pick<Preset, 'name' | 'message'>) {
 }
 export const sortedPresets = (p: Preset[]) =>
   [...p].sort(
-    (a, b) => Number(b.id === 'elsewhere') - Number(a.id === 'elsewhere') || a.order - b.order,
+    (a, b) =>
+      Number(b.id === OTHER_PRESET_ID) - Number(a.id === OTHER_PRESET_ID) || a.order - b.order,
   );
 export const MIN_ACTIVITY_SHORTCUTS = 2;
 export const MAX_ACTIVITY_SHORTCUTS = 4;
@@ -118,11 +119,22 @@ export const errorMessage = (e: unknown) =>
       ? String(e.message)
       : 'Something went wrong. Please try again.';
 
+/** The built-in "Other" check-in: a check-in, not a place, so the Lock Screen never names it. */
+export const OTHER_PRESET_ID = 'elsewhere';
+/** The Home check-in, which the saved Home place and Homebound point to. */
+export const HOME_PRESET_ID = 'home';
+/** The "Leaving" default from before it became automatic, with its place placeholder. */
+export const OLD_LEAVING_MESSAGE = 'Leaving [location] now';
 /**
- * The Leaving message with "[location]" filled in: where you last checked in, e.g. "Leaving
- * Work now". Without a place, the placeholder (and the space before it) goes.
+ * What "Leaving" sends. Your own words go as written. Without them, Arrive names where you last
+ * checked in, in lower case so it reads like a text: "Leaving work now", or "Leaving now" with no
+ * place (after Other). A "[location]" kept from an older version is still filled in.
  */
-export const leavingText = (template: string, place?: string) =>
-  place?.trim()
-    ? template.replace(/\[location\]/gi, place.trim())
-    : template.replace(/\s*\[location\]/gi, '').trim();
+export function leavingText(custom: string, place?: string) {
+  const at = place?.trim().toLowerCase();
+  const own = custom.trim();
+  if (!own) return at ? `Leaving ${at} now` : 'Leaving now';
+  return at
+    ? own.replace(/\[location\]/gi, at)
+    : own.replace(/\s*\[location\]/gi, '').trim();
+}

@@ -3,9 +3,11 @@ import { accents } from '@/design/theme';
 import { NAME_BLANK } from '@/lib/reminder-runtime';
 import type { Preferences, Preset } from '@/lib/types';
 import { useApp } from '@/state/app';
-import { Palette, Phone, X } from 'lucide-react-native';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MessageCircle, Palette, Phone, X } from 'lucide-react-native';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -101,9 +103,9 @@ function DraggableIcon({
           translateX: heldPreset
             ? heldX.get()
             : withTiming((held >= 0 ? restingIndex : index) * slot + shift, {
-              duration: 105,
-              easing: Easing.out(Easing.cubic),
-            }),
+                duration: 105,
+                easing: Easing.out(Easing.cubic),
+              }),
         },
       ],
     };
@@ -170,12 +172,25 @@ function DraggableIcon({
 
 const CARD_PADDING = 14;
 const CARD_BORDER = 1;
+/** The panel the preview sits on, around the header and the banner. */
+const PANEL_PADDING = 16;
+/**
+ * The panel's colour: light grey, except behind the light (Soft) banner on the dark page, where
+ * it's a lighter charcoal.
+ */
+const PANEL = {
+  grey: { fill: '#EBEDE8', ink: '#22302A', soft: '#5A6760' },
+  // On the dark page: lighter than the page, still deep enough for white text.
+  charcoal: { fill: '#4B5450', ink: '#FFFFFF', soft: '#FFFFFFEB' },
+};
 
 export function ActivityBannerPreview({
   presets,
   design,
   showLabels,
   showCall = false,
+  showText = false,
+  toBottom = false,
   width,
   onReorder,
   onAppearance,
@@ -186,6 +201,13 @@ export function ActivityBannerPreview({
   showLabels: boolean;
   /** The call button beside the banner's title, as in Appearance → Call button. */
   showCall?: boolean;
+  /** The message button beside it, as in Appearance → Message button. */
+  showText?: boolean;
+  /**
+   * The last thing on the screen: the panel runs down past the home indicator, its banner kept
+   * clear of it.
+   */
+  toBottom?: boolean;
   /**
    * The preview's width, when it's known before layout (Appearance's copy over Home's preview).
    * The icons then start in their final places instead of settling into them.
@@ -195,14 +217,20 @@ export function ActivityBannerPreview({
   onAppearance: () => void;
   onDragChange: (dragging: boolean) => void;
 }) {
-  const { people, prefs } = useApp();
+  const { people, prefs, isDark, colors } = useApp();
+  const insets = useSafeAreaInsets();
   // As on the Lock Screen: who the check-in goes to, when there's someone to name.
   const person = people.find((c) => c.id === prefs.defaultRecipient)?.name.trim();
   const glass = design === 'glass';
+  const panel = isDark && !glass ? PANEL.charcoal : PANEL.grey;
+  // The panel's size, so its gradient is drawn to fit exactly ("100%" doesn't fill it on iOS).
+  const [panelSize, setPanelSize] = useState({ width: 0, height: 0 });
   const muted = glass ? '#ADBFB1' : '#68766D';
   const [items, setItems] = useState(presets);
   // The icon row sits inside the banner card's border and padding.
-  const [rowWidth, setRowWidth] = useState(width ? width - 2 * (CARD_BORDER + CARD_PADDING) : 0);
+  const [rowWidth, setRowWidth] = useState(
+    width ? width - 2 * (PANEL_PADDING + CARD_BORDER + CARD_PADDING) : 0,
+  );
   const itemsRef = useRef(items);
   const draggingRef = useRef(false);
   const pendingReset = useRef(false);
@@ -263,15 +291,32 @@ export function ActivityBannerPreview({
     resetDrag();
   };
   return (
-    <View style={{ marginTop: 20 }}>
+    <View
+      onLayout={(e) => {
+        const { width: w, height: h } = e.nativeEvent.layout;
+        setPanelSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h }));
+      }}
+      style={{
+        marginTop: 20,
+        padding: PANEL_PADDING,
+        paddingTop: PANEL_PADDING - 2,
+        paddingBottom: PANEL_PADDING + (toBottom ? insets.bottom : 0),
+        // Square: it runs edge to edge across the screen. The grey panel fades into the app's
+        // background at the bottom (PanelFill); the charcoal one stays flat.
+        backgroundColor: panel === PANEL.grey ? undefined : panel.fill,
+        // Clips the gradient, drawn a little past the panel's edges.
+        overflow: 'hidden',
+      }}
+    >
+      {panel === PANEL.grey && (
+        <PanelFill top={panel.fill} bottom={colors.background} {...panelSize} />
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
-          <Txt weight="rounded" style={{ fontSize: 17 }}>
+          <Txt weight="rounded" style={{ fontSize: 17, color: panel.ink }}>
             Lock Screen banner preview
           </Txt>
-          <Txt tone="muted" style={{ fontSize: 12 }}>
-            Drag the icons to reorder them
-          </Txt>
+          <Txt style={{ fontSize: 12, color: panel.soft }}>Drag the icons to reorder them</Txt>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -280,7 +325,7 @@ export function ActivityBannerPreview({
           hitSlop={6}
           style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.6 : 1 })}
         >
-          <Palette size={24} color="#287B5A" />
+          <Palette size={24} color={panel.ink} />
         </Pressable>
       </View>
       <View
@@ -318,6 +363,25 @@ export function ActivityBannerPreview({
               Check in with {person || NAME_BLANK}
             </Txt>
           </View>
+          {showText && (
+            <View
+              accessibilityLabel="Message button"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: glass ? '#287B5ACC' : '#E4F0E8',
+              }}
+            >
+              <MessageCircle
+                size={13}
+                color={glass ? '#EAF2E7' : '#287B5A'}
+                fill={glass ? '#EAF2E7' : '#287B5A'}
+              />
+            </View>
+          )}
           {showCall && (
             <View
               accessibilityLabel="Call button"
@@ -379,5 +443,42 @@ export function ActivityBannerPreview({
         </View>
       </View>
     </View>
+  );
+}
+
+/** The grey panel's background: its grey at the top, fading into the app's background. */
+function PanelFill({
+  top,
+  bottom,
+  width,
+  height,
+}: {
+  top: string;
+  bottom: string;
+  width: number;
+  height: number;
+}) {
+  // Unique per panel: Appearance draws a second one over Home's, and web shares gradient ids.
+  const id = `preview-panel-${useId().replace(/:/g, '')}`;
+  if (!width || !height) return null;
+  // A little past the measured size, whole points: a fractional height drawn a hair short left a
+  // thin uncovered strip along the bottom on iPhone. The overflow is clipped by the container.
+  const w = Math.ceil(width) + 2;
+  const h = Math.ceil(height) + 2;
+  return (
+    <Svg
+      pointerEvents="none"
+      width={w}
+      height={h}
+      style={{ position: 'absolute', top: 0, left: 0 }}
+    >
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={top} />
+          <Stop offset="1" stopColor={bottom} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={w} height={h} fill={`url(#${id})`} />
+    </Svg>
   );
 }

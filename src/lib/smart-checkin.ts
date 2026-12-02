@@ -25,47 +25,6 @@ export const separationTriggerOn = (prefs: Triggers) => prefs.smartCheckIn && pr
 export const needsSmartService = (prefs: Triggers, places: Pick<Place, 'enabled'>[]) =>
   departureTriggerOn(prefs, places) || separationTriggerOn(prefs);
 
-// ---- "Made it?" -----------------------------------------------------------------------------
-
-/**
- * After a "Coming" check-in, Arrive watches this long for you to reach one of your remembered
- * places, then asks whether you made it. Coming implies a second check-in; others don't.
- */
-export const MADE_IT_WINDOW_MS = 3 * 60 * 60 * 1000;
-export type MadeItWatch = {
-  startedAt: number;
-  /** When the "stopped moving" nudge is set to go off; each move pushes it later. */
-  stillDueAt?: number;
-};
-/** Whether arriving at a remembered place at `now` should ask "Made it?". */
-export const madeItDue = (
-  watch: MadeItWatch | null,
-  prefs: Pick<Preferences, 'smartCheckIn'>,
-  now: number,
-) =>
-  !!watch &&
-  prefs.smartCheckIn &&
-  now >= watch.startedAt &&
-  now - watch.startedAt <= MADE_IT_WINDOW_MS;
-/** The "stopped moving" nudge already went off, so arriving somewhere shouldn't ask again. */
-export const madeItAsked = (watch: MadeItWatch | null, now: number) =>
-  !!watch?.stillDueAt && watch.stillDueAt <= now;
-/**
- * You moved: when the "stopped moving" nudge should now go off, or null when that would fall
- * outside the window (so it's dropped and location watching stops).
- */
-export const nextStillNudge = (watch: MadeItWatch, minutes: number, now: number) => {
-  const at = now + minutes * 60_000;
-  return at - watch.startedAt <= MADE_IT_WINDOW_MS ? at : null;
-};
-/** The nudge, naming your person and the check-in a tap sends. */
-export const madeItNotice = (personName?: string, checkInName?: string) => ({
-  title: `Made it? Let ${personName?.trim() || 'your person'} know.`,
-  body: checkInName?.trim()
-    ? `Tap to send your ${checkInName.trim()} check-in.`
-    : 'Tap to send a check-in.',
-});
-
 // ---- Arriving at a saved place ---------------------------------------------------------------
 
 /** Stay this long inside a saved place before "Let Sarah know you made it": not just passing. */
@@ -97,7 +56,12 @@ export function arrivalDecision(input: {
   // One is waiting for its dwell: a different, smaller place replaces it.
   return current.placeId !== place.id && place.radius < current.radius ? 'notify' : 'skip';
 }
-/** "Let Sarah know you made it to Work", or "…made it Home". */
-export const arrivalNotice = (personName: string, placeName: string, home: boolean) => ({
-  title: `Let ${personName.trim() || 'your person'} know you made it ${home ? 'Home' : `to ${placeName.trim()}`}`,
-});
+/** "Let Sarah know you made it to Work", or "Let Sarah know you're home". */
+export const arrivalNotice = (personName: string, placeName: string, home: boolean) => {
+  const person = personName.trim() || 'your person';
+  return {
+    title: home
+      ? `Let ${person} know you’re home`
+      : `Let ${person} know you made it to ${placeName.trim()}`,
+  };
+};

@@ -1,3 +1,4 @@
+import { OLD_LEAVING_MESSAGE } from './domain';
 import * as storage from './storage';
 import {
   initialPreferences,
@@ -6,6 +7,9 @@ import {
   type Place,
   type Preferences,
 } from './types';
+
+/** The data version this build writes. Clearing app data starts here too. */
+export const DATA_VERSION = 10;
 
 // Preserve custom shortcuts and places when upgrading the earlier prototype.
 // Old account IDs and server messages are never interpreted as local people or native sends.
@@ -139,5 +143,23 @@ export async function migrateLocalData() {
       places.map((p) => ({ ...p, recipientId: '' })),
     );
   }
-  await storage.write('local-version', 8);
+  if (version < 9) {
+    // The banner's call and message buttons are now on by default, for everyone. Saved whole,
+    // with defaults filled in, so no setting is ever missing.
+    const prefs = await storage.read<Partial<Preferences>>('preferences', {});
+    await storage.write('preferences', {
+      ...initialPreferences,
+      ...prefs,
+      activityCallButton: true,
+      activityTextButton: true,
+    });
+  }
+  if (version < 10) {
+    // "Leaving" is automatic now: the old default (with its [location] placeholder) becomes
+    // empty, which names the place for you. Words someone wrote themselves stay.
+    const prefs = await storage.read<Partial<Preferences>>('preferences', {});
+    if (prefs.leavingMessage === OLD_LEAVING_MESSAGE)
+      await storage.write('preferences', { ...initialPreferences, ...prefs, leavingMessage: '' });
+  }
+  await storage.write('local-version', DATA_VERSION);
 }

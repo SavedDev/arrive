@@ -6,6 +6,7 @@ import {
   PeopleArt,
   Scribble,
 } from '@/components/onboarding-art';
+import { TIME_SAVED_PERCENT, TimeSavedArt } from '@/components/time-saved-art';
 import { Avatar, Button, Field, Screen, Toggle, Txt } from '@/components/ui';
 import { accents } from '@/design/theme';
 import { errorMessage } from '@/lib/domain';
@@ -27,8 +28,9 @@ import {
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-/** Onboarding's steps: what Arrive does, your person, your words, reminders. */
-const STEPS = 4;
+/** Onboarding's steps: what Arrive does, the time it saves, your person, your words, reminders. */
+const [INTRO, TIME, PERSON, WORDS, REMINDERS] = [0, 1, 2, 3, 4];
+const STEPS = 5;
 const MESSAGE_MAX = 120;
 export default function Welcome() {
   const app = useApp();
@@ -44,7 +46,7 @@ export default function Welcome() {
   async function next() {
     try {
       setError('');
-      if (step === 2) {
+      if (step === WORDS) {
         if (!message.trim()) throw new Error('Write a default message first.');
         await app.updatePrefs({ defaultMessage: message.trim() });
       }
@@ -81,40 +83,34 @@ export default function Welcome() {
             />
           )}
           <Button
-            label={step === 1 && !app.people.length ? 'Skip for now' : 'Continue'}
+            label={step === PERSON && !app.people.length ? 'Skip for now' : 'Continue'}
             onPress={next}
             style={{ flex: 3 }}
           />
         </View>
       }
     >
-      {/* Step count, progress centred at the top, and Skip. */}
+      {/* Step count, and progress centred at the top. No Skip: onboarding is short. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: 8 }}>
         <Txt tone="green" weight="medium" style={{ flex: 1, fontSize: 12, letterSpacing: 0.4 }}>
           {step + 1} OF {STEPS}
         </Txt>
         <Progress step={step} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Skip setup"
-          hitSlop={12}
-          onPress={() => void finish().catch((e) => setError(errorMessage(e)))}
-          style={{ flex: 1, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' }}
-        >
-          <Txt tone="muted" weight="medium" style={{ fontSize: 14 }}>
-            Skip
-          </Txt>
-        </Pressable>
+        {/* Balances the step count, so the progress bar stays centred. */}
+        <View style={{ flex: 1 }} />
       </View>
-      {step === 0 && (
+      {step === INTRO && (
         <View style={{ alignItems: 'center' }}>
-          <CheckInFlowArt width={Math.min(350, width - 32)} to="Andy" />
+          {/* Lower on the screen, so the step doesn't sit high with empty space below. */}
+          <View style={{ marginTop: 56 }}>
+            <CheckInFlowArt width={Math.min(350, width - 32)} to="Andy" />
+          </View>
           <View style={{ alignItems: 'center', marginTop: 18 }}>
             <Txt weight="display" style={{ fontSize: 40, lineHeight: 48, textAlign: 'center' }}>
-              Check in fast.
+              Peace of mind.
             </Txt>
-            {/* A hand-drawn line under "fast". */}
-            <View style={{ marginTop: -6, marginLeft: 120 }}>
+            {/* A hand-drawn line under "mind". */}
+            <View style={{ marginTop: -6, marginLeft: 150 }}>
               <Scribble width={96} />
             </View>
           </View>
@@ -128,15 +124,44 @@ export default function Welcome() {
               marginBottom: 26,
             }}
           >
-            Arrive helps you quickly let someone know where you made it after leaving home, without
-            manually typing.
+            Let the people who care about you know you made it, right from your Lock Screen.
           </Txt>
         </View>
       )}
-      {step === 1 && (
+      {step === TIME && (
+        <View style={{ alignItems: 'center' }}>
+          <View style={{ marginTop: 56 }}>
+            <TimeSavedArt width={Math.min(330, width - 32)} />
+          </View>
+          <View style={{ alignItems: 'center', marginTop: 30 }}>
+            <Txt weight="display" style={{ fontSize: 40, lineHeight: 48, textAlign: 'center' }}>
+              {TIME_SAVED_PERCENT}% less time
+            </Txt>
+            {/* A hand-drawn line under the percentage. */}
+            <View style={{ marginTop: -6, marginRight: 150 }}>
+              <Scribble width={92} />
+            </View>
+          </View>
+          <Txt
+            tone="muted"
+            style={{
+              textAlign: 'center',
+              fontSize: 16,
+              lineHeight: 24,
+              marginTop: 14,
+              marginBottom: 26,
+            }}
+          >
+            No finding your person or typing it out. Tap a check-in, then tap Send.
+          </Txt>
+        </View>
+      )}
+      {step === PERSON && (
         <>
           <View style={{ alignItems: 'center' }}>
-            <PeopleArt width={Math.min(250, width - 64)} />
+            <View style={{ marginTop: 40 }}>
+              <PeopleArt width={Math.min(250, width - 64)} />
+            </View>
             <Txt
               weight="display"
               style={{
@@ -196,10 +221,12 @@ export default function Welcome() {
           {contact.sheet}
         </>
       )}
-      {step === 2 && (
+      {step === WORDS && (
         <>
           <View style={{ alignItems: 'center' }}>
-            <MessageArt width={Math.min(330, width - 32)} to="Kelly" />
+            <View style={{ marginTop: 40 }}>
+              <MessageArt width={Math.min(330, width - 32)} to="Kelly" />
+            </View>
             <View style={{ alignItems: 'center', marginTop: 10 }}>
               <Txt weight="display" style={{ fontSize: 36, lineHeight: 44, textAlign: 'center' }}>
                 Make it your own.
@@ -224,6 +251,7 @@ export default function Welcome() {
           </View>
           <Field
             label="Default check-in message"
+            hideLabel
             multiline
             value={message}
             onChangeText={setMessage}
@@ -238,23 +266,25 @@ export default function Welcome() {
           </Txt>
         </>
       )}
-      {step === 3 && (
+      {step === REMINDERS && (
         <>
           <View style={{ alignItems: 'center' }}>
-            <CheckInArt width={Math.min(330, width - 32)} tap={false} bell />
+            <View style={{ marginTop: 40 }}>
+              <CheckInArt width={Math.min(330, width - 32)} tap={false} bell to="Kelly" />
+            </View>
             <View style={{ alignItems: 'center', marginTop: 10 }}>
-              <View>
-                <Txt weight="display" style={{ fontSize: 32, lineHeight: 40, textAlign: 'center' }}>
-                  Get a quick reminder
-                </Txt>
-                {/* A hand-drawn line under "reminder", drawn over the gap between lines. */}
-                <View style={{ position: 'absolute', right: 4, bottom: -2 }}>
-                  <Scribble width={118} />
-                </View>
-              </View>
-              <Txt weight="display" style={{ fontSize: 32, lineHeight: 40, textAlign: 'center' }}>
-                when it’s time.
+              <Txt
+                weight="display"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{ fontSize: 36, lineHeight: 44, textAlign: 'center' }}
+              >
+                Quick reminders.
               </Txt>
+              {/* A hand-drawn line under "reminders". */}
+              <View style={{ marginTop: -6, marginLeft: 110 }}>
+                <Scribble width={140} />
+              </View>
             </View>
             <Txt
               tone="muted"
@@ -266,8 +296,8 @@ export default function Welcome() {
                 marginBottom: 22,
               }}
             >
-              Turn on notifications so Arrive can nudge you to check in at the right time (e.g.,
-              when you leave a saved place).
+              Your check-ins show up on your Lock Screen when you leave, but we might send you a
+              notification when you arrive somewhere.
             </Txt>
           </View>
           <NotificationsToggle onError={setError} />

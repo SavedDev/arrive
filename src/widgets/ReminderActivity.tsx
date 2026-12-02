@@ -64,6 +64,11 @@ export type ReminderActivityProps = {
    * asks iOS to call them. iOS confirms every call, so nothing is dialled from the banner alone.
    */
   call?: { url: string; name: string };
+  /**
+   * Only when Appearance → Message button is on and the person has a number: opens Arrive,
+   * which opens your conversation in Messages with nothing typed. Not a check-in.
+   */
+  text?: { url: string; name: string };
   /** iOS 17+: ✕ runs in the background. Before that, it opens Arrive to end the reminder. */
   interactive: boolean;
 };
@@ -119,10 +124,10 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
   ) : (
     <Link destination={props.dismissUrl}>{dismissLook}</Link>
   );
-  const call = props.call && !done && (
-    <Link destination={props.call.url} modifiers={[accessibilityLabel(`Call ${props.call.name}`)]}>
+  const round = (url: string, symbol: 'message.fill' | 'phone.fill', label: string) => (
+    <Link destination={url} modifiers={[accessibilityLabel(label)]}>
       <Image
-        systemName="phone.fill"
+        systemName={symbol}
         color={glass ? '#EAF2E7' : green}
         size={12}
         modifiers={[
@@ -133,6 +138,10 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       />
     </Link>
   );
+  const text =
+    props.text && !done && round(props.text.url, 'message.fill', `Text ${props.text.name}`);
+  const call =
+    props.call && !done && round(props.call.url, 'phone.fill', `Call ${props.call.name}`);
   const checkIn = (
     <Link
       destination={props.checkInUrl}
@@ -173,6 +182,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       </VStack>
       <Spacer />
       {!done && !places.length && !departNow && checkIn}
+      {text}
       {call}
       {!done && dismiss}
     </HStack>
@@ -394,8 +404,9 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
         {done ? 'Check-in sent' : props.title}
       </Text>
     ),
-    expandedTrailing: done ? undefined : call ? (
+    expandedTrailing: done ? undefined : call || text ? (
       <HStack spacing={8}>
+        {text}
         {call}
         {dismiss}
       </HStack>

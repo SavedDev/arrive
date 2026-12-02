@@ -14,11 +14,12 @@ import {
   type Reminder,
   type ReminderEvent,
   type ReminderSource,
+  bannerCoversArrival,
 } from './reminder';
-import { activityShortcuts, errorMessage } from './domain';
+import { HOME_PRESET_ID, OTHER_PRESET_ID, activityShortcuts, errorMessage } from './domain';
 import { hasAccessCached } from './access';
 import { cancelDepartureCheckIn, requestDepartureCheckIn } from './smart-reminders';
-import { telUrl } from './send-request';
+import { smsUrl, telUrl } from './send-request';
 import { widgetIconAsset } from './widget-icons';
 import { sfSymbols } from './sf-symbols';
 import {
@@ -115,6 +116,7 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
     people.find((c) => c.id === r.recipientId) ?? people.find((c) => c.id === p.defaultRecipient);
   // The call button names the person by their id only; Arrive looks up the number when tapped.
   const callee = p.activityCallButton ? recipient : undefined;
+  const texted = p.activityTextButton ? recipient : undefined;
   // Favorites choose the 2–4 shortcuts; the draggable Home preview controls their order.
   const checkedIn = r.source === 'checkedIn';
   const coming = !checkedIn && !!r.coming && r.phase !== 'completed';
@@ -146,10 +148,9 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
             ? `Checked in${r.atName ? ` at ${r.atName}` : ''} ✓`
             : r.source === 'smart'
               ? 'Went separate ways? Check in.'
-              : r.placeName && r.source !== 'manual'
-                ? `Left ${r.placeName}. Where to?`
-                : // With nobody added yet, a blank stands in for the name.
-                  `Check in with ${recipient?.name.trim() || NAME_BLANK}`,
+              : // After leaving a place too: "Left Home. Where to?" read like Arrive was
+                // tracking you. With nobody added yet, a blank stands in for the name.
+                `Check in with ${recipient?.name.trim() || NAME_BLANK}`,
     checkInUrl: QUICK_CHECK_IN_URL,
     dismissUrl: DISMISS_URL,
     interactive: interactiveActivities,
@@ -160,6 +161,14 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
           departNow: {
             leaving: { url: `${QUICK_CHECK_IN_URL}&leaving=1` },
             ...(r.coming ? { homebound: { url: `${QUICK_CHECK_IN_URL}&coming=1` } } : {}),
+          },
+        }
+      : {}),
+    ...(texted && smsUrl(texted.phone)
+      ? {
+          text: {
+            url: `${CHECK_IN_URL}&text=1&recipient=${encodeURIComponent(texted.id)}`,
+            name: texted.name,
           },
         }
       : {}),
@@ -248,6 +257,9 @@ export function subscribeReminder(fn: (r: Reminder | null) => void) {
   return () => void listeners.delete(fn);
 }
 export const readReminder = () => read<Reminder | null>(KEY, null);
+/** Whether a traveling banner on the Lock Screen already offers the place you just reached. */
+export const bannerOffersArrival = async () =>
+  bannerCoversArrival((await instances()).length, await readReminder());
 async function save(r: Reminder | null) {
   await write(KEY, r);
   if (r?.phase === 'dismissed') {
@@ -314,7 +326,9 @@ async function scheduleDepartureReminderNow(input: {
         () => false,
       ),
     );
-  const notificationId = viaLiveActivity
+  // Turned off in Settings → Notifications: no stand-in; the reminder waits for Arrive to open.
+  const fallback = !viaLiveActivity && (await prefs()).bannerFallbackNotifications;
+  const notificationId = !fallback
     ? undefined
     : await localNotice(
         DEPARTURE_TITLE,
@@ -493,8 +507,8 @@ async function dismissReminderNow() {
  * at Home right now.
  */
 async function homeboundOffered(presetId: string) {
-  if (presetId === 'home') return false;
-  const home = (await read<Place[]>('places', [])).find((p) => p.presetId === 'home');
+  if (presetId === HOME_PRESET_ID) return false;
+  const home = (await read<Place[]>('places', [])).find((p) => p.presetId === HOME_PRESET_ID);
   if (!home) return false;
   return !(await read<{ inside?: boolean } | null>(`visit:${home.id}`, null))?.inside;
 }
@@ -513,7 +527,9 @@ async function withdrawPending() {
 /**
  * A check-in went out. It replaces whatever reminder came before, on the one Lock Screen banner:
  * - an arrival ("Made it to work") → "Checked in at Work", with Leaving and Homebound;
- * - Leaving or Homebound → your check-ins, ready for when you get there.
+ * - Home → none: you're home, so the banner shows "Check-in sent" and goes;
+ * - Leaving → your check-ins, ready for when you get there;
+ * - Homebound → the same, with Home first and highlighted.
  * It stays until the next check-in, ✕, or it expires. Without Smart Check-In or Live
  * Activities, the reminder simply completes, as before.
  */
@@ -529,7 +545,28 @@ async function afterCheckInNow(
     await endActivities(r?.phase === 'completed' ? r : undefined);
     return;
   }
-  const next =
+  // Home: the day's done. Recorded as a finished check-in, so getting home a moment later
+  // doesn’t also ask "Let Sarah know you’re home".
+  if (sent.kind === 'arrival' && sent.presetId === HOME_PRESET_ID) {
+    const done = transition(
+      createReminder(
+        {
+          id: `checkedIn-${now}`,
+          source: 'checkedIn',
+          recipientId: p.defaultRecipient,
+          atPresetId: sent.presetId,
+          atName: sent.name,
+        },
+        now,
+      ),
+      { type: 'complete' },
+      now,
+    );
+    await save(done);
+    await endActivities(done);
+    return;
+  }
+  const next: Reminder =
     sent.kind === 'arrival'
       ? createReminder(
           {
@@ -537,15 +574,20 @@ async function afterCheckInNow(
             source: 'checkedIn',
             recipientId: p.defaultRecipient,
             atPresetId: sent.presetId,
-            atName: sent.name,
+            // "Other" isn't a place: the banner says "Checked in ✓" and Leaving says "Leaving now".
+            ...(sent.presetId === OTHER_PRESET_ID ? {} : { atName: sent.name }),
             ...((await homeboundOffered(sent.presetId)) ? { coming: true } : {}),
           },
           now,
         )
-      : createReminder(
-          { id: `travel-${now}`, source: 'travel', recipientId: p.defaultRecipient },
-          now,
-        );
+      : {
+          ...createReminder(
+            { id: `travel-${now}`, source: 'travel', recipientId: p.defaultRecipient },
+            now,
+          ),
+          // Heading home: Home's check-in is first and lit up from the start.
+          ...(sent.kind === 'homebound' ? { highlightPresetId: HOME_PRESET_ID } : {}),
+        };
   // Reuses the banner already showing (one Arrive banner at a time), or starts it.
   const activityId = await showActivity(next);
   await save(

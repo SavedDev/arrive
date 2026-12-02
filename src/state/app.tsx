@@ -10,7 +10,7 @@ import {
   type HistoryEntry,
 } from '@/lib/types';
 import * as storage from '@/lib/storage';
-import { migrateLocalData } from '@/lib/migration';
+import { DATA_VERSION, migrateLocalData } from '@/lib/migration';
 import { recentHistory } from '@/lib/history';
 import { validatePerson } from '@/lib/people';
 import {
@@ -107,7 +107,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshHistory]);
   async function updatePrefs(p: Partial<Preferences>) {
+    // Defaults first: preferences saved by an older version may be missing newer settings.
     const next = await storage.update('preferences', initialPreferences, (current) => ({
+      ...initialPreferences,
       ...current,
       ...p,
     }));
@@ -244,7 +246,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await clearNotifications();
     await storage.clearAll();
     // Current data version, so a cleared app starts fresh, with onboarding.
-    await storage.write('local-version', 8);
+    await storage.write('local-version', DATA_VERSION);
     setPrefs(initialPreferences);
     setPresets(initialPresets);
     setPlaces([]);

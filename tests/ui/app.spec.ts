@@ -193,6 +193,26 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
   await page.goto('/location');
   await expect(page.getByLabel('Latitude')).toHaveCount(0);
+  // Remember this place is tucked under Smart Check-In until it's opened (off on the web,
+  // which can't watch places; a new place on a phone starts with it on).
+  const remember = page.getByRole('switch', { name: 'Remember this place' });
+  await expect(remember).toHaveCount(0);
+  await expect(page.getByText('Your location is never shared.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Smart Check-In', exact: true }).click();
+  await expect(remember).toBeVisible();
+  await expect(page.getByText('Your location is never shared.')).toBeVisible();
+  await expect(remember).not.toBeChecked();
+  // Choosing a check-in names the place after it, and Other isn't offered for a place.
+  await expect(page.getByRole('button', { name: 'Choose Other', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose Work', exact: true }).click();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Work');
+  await page.getByRole('button', { name: 'Choose Home', exact: true }).click();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
+  // A name you typed yourself stays.
+  await page.getByLabel('Place name', { exact: true }).fill('Mom’s');
+  await page.getByRole('button', { name: 'Choose Gym', exact: true }).click();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Mom’s');
+  await page.getByRole('button', { name: 'Choose Home', exact: true }).click();
   await page.getByLabel('Place name', { exact: true }).fill('Home');
   await page.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(page.getByText('Pinned location', { exact: true })).toBeVisible();
@@ -241,6 +261,8 @@ test('one person: editing, replacing and removal persist locally', async ({ page
   await page.getByRole('button', { name: /Sarah/ }).click();
   await page.getByLabel('Person’s name', { exact: true }).fill('Sara');
   await page.getByRole('button', { name: 'Save person', exact: true }).click();
+  // Saving goes back to Your person when it's done; leaving before then would be undone by it.
+  await expect(page.getByRole('button', { name: 'Edit Sara', exact: true })).toBeVisible();
   await page.goto('/');
   await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
   await expect(page.getByText(/Messaging is unavailable/)).toBeVisible();
@@ -425,4 +447,27 @@ test('upgrade keeps shortcuts and places but removes obsolete account records', 
   expect(data.prefs.autoSend).toBeUndefined();
   expect(data.places[0].behavior).toBeUndefined();
   expect(data.private).toBeNull();
+});
+
+test('Notifications (once Permissions) has a switch for each kind, and they stay', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('arrive:local-version', '10');
+    localStorage.setItem('arrive:preferences', JSON.stringify({ onboardingDone: true }));
+  });
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Permissions', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await expect(page.getByText('Notifications are available in the iPhone app.')).toBeVisible();
+  const arriving = page.getByRole('switch', { name: 'When you arrive' });
+  const fallback = page.getByRole('switch', { name: 'When you leave' });
+  await expect(arriving).toBeChecked();
+  await expect(fallback).toBeChecked();
+  await arriving.uncheck();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'When you arrive' })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'When you leave' })).toBeChecked();
 });
