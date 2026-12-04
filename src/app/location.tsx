@@ -39,8 +39,12 @@ export default function LocationEditor() {
   // "Add Home" from the Locations list starts with the name and Home check-in filled in.
   const homePreset = home === '1' ? app.presets.find((p) => p.id === 'home') : undefined;
   // Other is for wherever you are, not a saved place (unless this place already uses it).
+  // Home has one place: once it's saved, Home isn't offered for another.
+  const homeSaved = app.places.some((p) => p.presetId === HOME_PRESET_ID && p.id !== id);
   const choices = app.presets.filter(
-    (p) => p.id !== OTHER_PRESET_ID || p.id === existing?.presetId,
+    (p) =>
+      (p.id !== OTHER_PRESET_ID || p.id === existing?.presetId) &&
+      (p.id !== HOME_PRESET_ID || !homeSaved),
   );
   const [editorId] = useState(() => existing?.id || Crypto.randomUUID());
   const [start] = useState(() => ({
@@ -353,7 +357,8 @@ export default function LocationEditor() {
           router.push('/map');
         }}
       />
-      {only !== '1' && (
+      {/* Home's place is Home's: no other check-in to choose, from onboarding or Locations. */}
+      {only !== '1' && start.presetId !== HOME_PRESET_ID && (
         <>
           <Section title="Your check-in" />
           {/* Small versions of Home's tiles, with the chosen one marked. */}

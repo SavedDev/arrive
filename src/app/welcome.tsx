@@ -387,8 +387,7 @@ export default function Welcome() {
                 marginBottom: 18,
               }}
             >
-              Pick at least two places you check in from. The first ones go on your Lock Screen
-              banner.
+              Pick 2 to start with. You can add more later.
             </Txt>
           </View>
           <StarterPicker

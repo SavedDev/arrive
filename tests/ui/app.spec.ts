@@ -200,13 +200,15 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByText('Add your Home', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Share Arrive' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Add your Home/ }).click();
-  // Home's place is always called Home: no name to type.
+  // Home's place is always called Home, and is Home's: no name to type, no check-in to choose.
   await expect(page.getByText('Add Home', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
-  // With no Home saved, Locations offers it first.
+  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0);
+  // With no Home saved, Locations offers it first, the same way.
   await page.goto('/locations');
   await page.getByRole('button', { name: 'Add Home', exact: true }).click();
   await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0);
   await page.goto('/location');
   await expect(page.getByLabel('Latitude')).toHaveCount(0);
   // Every place is remembered: there's no Smart Check-In section or switch. The privacy note
@@ -235,6 +237,10 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByText(/Not remembered|Remembered/)).toHaveCount(0);
   await expect(page.getByText('Pinned location', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Home', exact: true })).toHaveCount(0);
+  // Home has one place: a new place doesn't offer it any more.
+  await page.goto('/location');
+  await expect(page.getByRole('button', { name: 'Choose Work', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose Home', exact: true })).toHaveCount(0);
   // Home added: the banner goes, and Share Arrive is back.
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Share Arrive' })).toBeVisible();
@@ -245,14 +251,16 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByRole('button', { name: 'Delete location', exact: true })).toBeVisible();
   const save = page.getByRole('button', { name: 'Save location', exact: true });
   await expect(save).toBeDisabled();
-  // Home's name can't be edited.
+  // Home's name and check-in can't be changed; where it is can.
   await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Choose Gym', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.65 });
+  await page.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(save).toBeEnabled();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Discard your changes?', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
-  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Gym');
+  await expect(save).toBeEnabled();
 });
 test('check-in links send from Home, and the widget guide returns Home', async ({ page }) => {
   await page.goto('/check-in?preset=coffee');
@@ -603,4 +611,29 @@ test('vacation mode ends by itself once its days are up', async ({ page }) => {
   );
   expect(saved.vacationMode).toBe(false);
   expect(saved.smartCheckIn).toBe(true);
+});
+test('turning vacation mode off doesn’t open “You’re all set”', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'arrive:people',
+      JSON.stringify([{ id: 'a', name: 'Sarah Lee', phone: '+15555550100' }]),
+    );
+    const home = { id: 'h', name: 'Home', latitude: 40.7, longitude: -74, radius: 150 };
+    localStorage.setItem(
+      'arrive:places',
+      JSON.stringify([
+        { ...home, presetId: 'home', recipientId: '', enabled: true, departureReminder: true },
+      ]),
+    );
+    // Already set up, and already told so.
+    localStorage.setItem('arrive:banner-ready', JSON.stringify({ wasReady: true, hidden: false }));
+  });
+  await page.goto('/settings/vacation');
+  const vacation = page.getByRole('switch', { name: 'Vacation mode' });
+  await vacation.click();
+  await expect(vacation).toBeChecked();
+  await vacation.click();
+  await expect(vacation).not.toBeChecked();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('You’re all set!')).toHaveCount(0);
 });

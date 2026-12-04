@@ -44,7 +44,9 @@ export function BannerReadyModal() {
   // Local development leaves Arrive Plus out of it, so the rest can be tested.
   const known = granted !== null && (__DEV__ || access !== 'checking');
   const ready = bannerReady({
-    prefs: app.prefs,
+    // Vacation mode turns Smart Check-In off and back on; that's a pause, not setting up, so
+    // it never counts here (ending it doesn't open "You're all set").
+    prefs: { ...app.prefs, smartCheckIn: app.prefs.smartCheckIn || app.prefs.vacationMode },
     // Local development counts a saved Home even with "Remember this place" off, since
     // watching places doesn't work there.
     places: __DEV__ ? app.places.map((p) => ({ ...p, enabled: true })) : app.places,
