@@ -67,5 +67,12 @@
   "sun": "sun",
   "moon": "moon",
   "star": "star",
-  "rain": "umbrella"
+  "rain": "umbrella",
+  "homeHeart": "house-heart",
+  "homeWifi": "house-wifi",
+  "apartment": "building",
+  "castle": "castle",
+  "pinCheck": "map-pin-check",
+  "navigation": "navigation",
+  "flag": "flag"
 }

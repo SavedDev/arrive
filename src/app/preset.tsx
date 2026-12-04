@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import { Check, ChevronRight, Star, Trash2 } from 'lucide-react-native';
+import { Check, ChevronRight, Lock, Star, Trash2 } from 'lucide-react-native';
 import * as Crypto from 'expo-crypto';
 import {
   Button,
@@ -21,12 +21,18 @@ import { quickIcons } from '@/design/icons';
 import { onIconPicked } from '@/lib/icon-picker';
 import type { Accent, IconName, Preset } from '@/lib/types';
 import {
+  activityShortcuts,
+  bannerChoices,
+  builtInIcons,
   CHECK_IN_NAME_MAX,
   errorMessage,
+  HOME_PRESET_ID,
+  isBuiltIn,
   MAX_ACTIVITY_SHORTCUTS,
   MIN_ACTIVITY_SHORTCUTS,
   suggestedMessage,
 } from '@/lib/domain';
+import { ActivityBannerPreview } from '@/components/activity-banner-preview';
 // Matches the Field label style, so every section of the form reads the same.
 const labelStyle = { fontSize: 13, marginBottom: 9 };
 export default function PresetEditor() {
@@ -67,8 +73,13 @@ export default function PresetEditor() {
     if (discarded) navigation.dispatch(discarded);
   }, [discarded, navigation]);
   useEffect(() => onIconPicked(setIcon), []);
+  // Home and Other are built in: their names stay, they can't be deleted, and each picks from
+  // its own few icons. Home isn't a favorite either: it shows on the banner only highlighted.
+  const builtIn = isBuiltIn(existing?.id);
+  const isHome = existing?.id === HOME_PRESET_ID;
+  const ownIcons = builtInIcons(existing?.id);
   // A picked icon from the full list shows first, ahead of the quick picks.
-  const shownIcons = quickIcons.includes(icon) ? quickIcons : [icon, ...quickIcons];
+  const shownIcons = ownIcons ?? (quickIcons.includes(icon) ? quickIcons : [icon, ...quickIcons]);
   useEffect(() => {
     if (leaving) goBack();
   }, [leaving]);
@@ -114,38 +125,61 @@ export default function PresetEditor() {
           setWarning('');
         },
       }}
-      title={existing ? 'Edit check-in' : 'New check-in'}
+      // Home and Other keep their names, so the name is the title instead of a field.
+      title={
+        builtIn && existing ? `Edit ${existing.name}` : existing ? 'Edit check-in' : 'New check-in'
+      }
+      subtitle={
+        builtIn
+          ? isHome
+            ? 'Home only appears on your Lock Screen banner after you leave a place, ready for when you get home.'
+            : 'For anywhere that doesn’t have a check-in of its own.'
+          : undefined
+      }
       action={
         <>
-          <IconButton
-            icon={Star}
-            label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-            selected={favorite}
-            filled={favorite}
-            color={favorite ? '#D8A93A' : app.colors.text}
-            onPress={() => {
-              const next = !favorite;
-              const favoriteCount = app.presets.filter((preset) => preset.favorite).length;
-              if (next && !existing?.favorite && favoriteCount >= MAX_ACTIVITY_SHORTCUTS) {
-                setWarning('Keep no more than 4 favorite check-ins for your Lock Screen banner.');
-                return;
-              }
-              if (!next && existing?.favorite && favoriteCount <= MIN_ACTIVITY_SHORTCUTS) {
-                setWarning('Keep at least 2 favorite check-ins for your Lock Screen banner.');
-                return;
-              }
-              setError('');
-              setWarning('');
-              setFavorite(next);
-              // Existing check-ins save the star right away; new ones save it with the form.
-              if (existing)
-                app.savePreset({ ...existing, favorite: next }).catch((e) => {
-                  setFavorite(!next);
-                  showFailure(e);
-                });
-            }}
-          />
-          {existing && (
+          {isHome && (
+            // Built in: Home can't be renamed, removed or made a favorite.
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Locked check-in"
+              style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Lock size={20} color={app.colors.muted} />
+            </View>
+          )}
+          {!isHome && (
+            <IconButton
+              icon={Star}
+              label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              selected={favorite}
+              filled={favorite}
+              color={favorite ? '#D8A93A' : app.colors.text}
+              onPress={() => {
+                const next = !favorite;
+                const favoriteCount = app.presets.filter((preset) => preset.favorite).length;
+                if (next && !existing?.favorite && favoriteCount >= MAX_ACTIVITY_SHORTCUTS) {
+                  setWarning('Keep no more than 4 favorite check-ins for your Lock Screen banner.');
+                  return;
+                }
+                if (!next && existing?.favorite && favoriteCount <= MIN_ACTIVITY_SHORTCUTS) {
+                  setWarning('Keep at least 2 favorite check-ins for your Lock Screen banner.');
+                  return;
+                }
+                setError('');
+                setWarning('');
+                setFavorite(next);
+                // Existing check-ins save the star right away; new ones save it with the form.
+                if (existing)
+                  app.savePreset({ ...existing, favorite: next }).catch((e) => {
+                    setFavorite(!next);
+                    showFailure(e);
+                  });
+              }}
+            />
+          )}
+          {existing && !builtIn && (
             <IconButton
               icon={Trash2}
               label="Delete check-in"
@@ -156,34 +190,38 @@ export default function PresetEditor() {
         </>
       }
     >
-      <Field
-        label="Name"
-        // A new check-in starts with its name, keyboard up; editing one leaves the keyboard down.
-        autoFocus={!existing}
-        clearButton
-        placeholder="e.g. Pickleball"
-        value={name}
-        maxLength={CHECK_IN_NAME_MAX}
-        onChangeText={(v) => {
-          setName(v);
-          if (!edited) setMessage(suggestedMessage(v));
-        }}
-      />
+      {!builtIn && (
+        <Field
+          label="Name"
+          // A new check-in starts with its name, keyboard up; editing one leaves the keyboard down.
+          autoFocus={!existing}
+          clearButton
+          placeholder="e.g. School"
+          value={name}
+          maxLength={CHECK_IN_NAME_MAX}
+          onChangeText={(v) => {
+            setName(v);
+            if (!edited) setMessage(suggestedMessage(v));
+          }}
+        />
+      )}
       <View style={[styles.between, { marginBottom: 9 }]}>
         <Txt weight="medium" style={{ fontSize: 13 }}>
           Icon
         </Txt>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={() => router.push({ pathname: '/icons', params: { selected: icon } })}
-          style={[styles.row, { gap: 4 }]}
-        >
-          <Txt tone="green" weight="medium" style={{ fontSize: 13 }}>
-            See more icons
-          </Txt>
-          <ChevronRight size={15} color={app.colors.green} />
-        </Pressable>
+        {!ownIcons && (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={() => router.push({ pathname: '/icons', params: { selected: icon } })}
+            style={[styles.row, { gap: 4 }]}
+          >
+            <Txt tone="green" weight="medium" style={{ fontSize: 13 }}>
+              See more icons
+            </Txt>
+            <ChevronRight size={15} color={app.colors.green} />
+          </Pressable>
+        )}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {shownIcons
@@ -211,34 +249,43 @@ export default function PresetEditor() {
             </Pressable>
           ))}
       </View>
-      <Txt weight="medium" style={[labelStyle, { marginTop: 20 }]}>
-        Color
-      </Txt>
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-        {Object.entries(accents).map(([key, a]) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={key}
-            accessibilityState={{ selected: color === key }}
-            aria-selected={color === key}
-            key={key}
-            onPress={() => setColor(key as Accent)}
-            style={{
-              flex: 1,
-              height: 46,
-              borderRadius: 16,
-              backgroundColor: a.bg,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderWidth: 1.5,
-              // A soft edge in each swatch's own color; the chosen one gets the full color.
-              borderColor: color === key ? a.ink : `${a.ink}4D`,
-            }}
-          >
-            {color === key && <Check size={19} color={a.ink} />}
-          </Pressable>
-        ))}
-      </View>
+      {/* Home is always grey. Its grey isn't offered to the others. */}
+      {isHome ? (
+        <View style={{ height: 20 }} />
+      ) : (
+        <>
+          <Txt weight="medium" style={[labelStyle, { marginTop: 20 }]}>
+            Color
+          </Txt>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+            {Object.entries(accents)
+              .filter(([key]) => key !== 'stone')
+              .map(([key, a]) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={key}
+                  accessibilityState={{ selected: color === key }}
+                  aria-selected={color === key}
+                  key={key}
+                  onPress={() => setColor(key as Accent)}
+                  style={{
+                    flex: 1,
+                    height: 46,
+                    borderRadius: 16,
+                    backgroundColor: a.bg,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 1.5,
+                    // A soft edge in each swatch's own color; the chosen one gets the full color.
+                    borderColor: color === key ? a.ink : `${a.ink}4D`,
+                  }}
+                >
+                  {color === key && <Check size={19} color={a.ink} />}
+                </Pressable>
+              ))}
+          </View>
+        </>
+      )}
       <Field
         label="Message"
         value={message}
@@ -251,6 +298,24 @@ export default function PresetEditor() {
           setMessage(v);
         }}
       />
+      {isHome && existing && (
+        // How Home looks on the Lock Screen when you're heading home: first, and highlighted,
+        // beside your favorites. Follows the icon as it's changed here.
+        <ActivityBannerPreview
+          presets={bannerChoices(
+            activityShortcuts(app.presets, app.prefs.activityPresetOrder),
+            { ...existing, icon, color },
+            false,
+          )}
+          highlightId={existing.id}
+          bare
+          heading="On your Lock Screen"
+          subheading=""
+          design={app.prefs.lockScreenStyle}
+          showCall={app.prefs.activityCallButton}
+          showText={app.prefs.activityTextButton}
+        />
+      )}
       <ConfirmDialog
         visible={!!discard}
         title="Discard your changes?"

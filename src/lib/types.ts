@@ -1,4 +1,5 @@
-export type Accent = 'peach' | 'mint' | 'sky' | 'lavender' | 'cream' | 'rose';
+/** A check-in's colors. 'stone' is Home's own grey, not offered for others. */
+export type Accent = 'peach' | 'mint' | 'sky' | 'lavender' | 'cream' | 'rose' | 'stone';
 // Every icon a check-in can use. The first ten are the originals, so saved check-ins keep working.
 // Components live in src/design/icons.tsx; this list stays plain so tests can run without them.
 export const iconNames = [
@@ -71,6 +72,14 @@ export const iconNames = [
   'flower',
   'garden',
   'rain',
+  // Home's and Other's own icons (see HOME_ICONS and OTHER_ICONS in domain.ts).
+  'homeHeart',
+  'homeWifi',
+  'apartment',
+  'castle',
+  'pinCheck',
+  'navigation',
+  'flag',
 ] as const;
 export type IconName = (typeof iconNames)[number];
 export type Preset = {
@@ -136,7 +145,17 @@ export type Preferences = {
   arrivalNotifications: boolean;
   /** One notification after you leave somewhere, when the Lock Screen banner can't start. */
   bannerFallbackNotifications: boolean;
+  /** When vacation mode ends by itself (ms since 1970). 0: when it's turned off. */
   pausedUntil: number;
+  /** After a check-in, stay in Arrive (with a confirmation) instead of opening Messages. */
+  stayInArriveAfterCheckIn: boolean;
+  /**
+   * Vacation mode: pauses the Lock Screen banner (Smart Check-In) and notifications, until
+   * pausedUntil. Check-ins still work.
+   */
+  vacationMode: boolean;
+  /** How many days vacation mode lasts when it's turned on. 0: until it's turned off. */
+  vacationDays: number;
   onboardingDone: boolean;
   theme: 'system' | 'light' | 'dark';
 };
@@ -190,6 +209,9 @@ export const initialPreferences: Preferences = {
   arrivalNotifications: true,
   bannerFallbackNotifications: true,
   pausedUntil: 0,
+  stayInArriveAfterCheckIn: false,
+  vacationMode: false,
+  vacationDays: 7,
   onboardingDone: false,
   theme: 'system',
 };
@@ -222,7 +244,7 @@ export const initialPresets: Preset[] = [
     id: 'home',
     name: 'Home',
     icon: 'home',
-    color: 'peach',
+    color: 'stone',
     message: 'Hey, just got home! ❤️',
   },
   { id: 'gym', name: 'Gym', icon: 'gym', color: 'mint', message: "I've arrived at the gym! 💪" },
@@ -241,3 +263,28 @@ export const initialPresets: Preset[] = [
   recipientId: '',
   order,
 }));
+/**
+ * Onboarding's starter check-ins, in the order they're offered. Work and Grocery come chosen
+ * (STARTER_PICKS); the rest are a tap away. Work, Grocery, Gym and Coffee are the original
+ * defaults, with the same words.
+ */
+const starter = (
+  id: string,
+  name: string,
+  icon: IconName,
+  color: Accent,
+  message: string,
+): Preset => ({ id, name, icon, color, message, recipientId: '', favorite: false, order: 0 });
+const original = (id: string) => initialPresets.find((p) => p.id === id)!;
+export const starterChoices: Preset[] = [
+  original('work'),
+  original('grocery'),
+  starter('school', 'School', 'school', 'peach', 'Made it to school! 📚'),
+  original('gym'),
+  original('coffee'),
+  starter('friends', 'Friend’s', 'friends', 'lavender', 'Made it to my friend’s place! ❤️'),
+  starter('church', 'Church', 'church', 'cream', 'Made it to church! 🙏'),
+  starter('park', 'Park', 'park', 'mint', 'Made it to the park! 🌳'),
+  starter('daycare', 'Daycare', 'baby', 'rose', 'Made it to daycare! 👶'),
+];
+export const STARTER_PICKS = ['work', 'grocery'];

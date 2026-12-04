@@ -28,6 +28,9 @@ function DraggableIcon({
   gap,
   glass,
   labels,
+  highlight = false,
+  draggable = true,
+  offset = 0,
   active,
   activeId,
   target,
@@ -44,6 +47,11 @@ function DraggableIcon({
   gap: number;
   glass: boolean;
   labels: boolean;
+  /** Heading home or arriving there: a grey border, as on the Lock Screen. */
+  highlight?: boolean;
+  draggable?: boolean;
+  /** Extra room before this tile: the divider after a highlighted first tile. */
+  offset?: number;
   active: SharedValue<number>;
   activeId: SharedValue<string>;
   target: SharedValue<number>;
@@ -58,6 +66,7 @@ function DraggableIcon({
   const showLabel = labels && count < 5;
   const slot = slotWidth + gap;
   const pan = Gesture.Pan()
+    .enabled(draggable)
     .minDistance(4)
     .onStart(() => {
       active.set(index);
@@ -102,7 +111,7 @@ function DraggableIcon({
         {
           translateX: heldPreset
             ? heldX.get()
-            : withTiming((held >= 0 ? restingIndex : index) * slot + shift, {
+            : withTiming((held >= 0 ? restingIndex : index) * slot + shift + offset, {
                 duration: 105,
                 easing: Easing.out(Easing.cubic),
               }),
@@ -113,13 +122,20 @@ function DraggableIcon({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        accessibilityRole="adjustable"
-        accessibilityLabel={`${preset.name}, position ${index + 1} of ${count}`}
-        accessibilityActions={[
-          { name: 'decrement', label: 'Move left' },
-          { name: 'increment', label: 'Move right' },
-        ]}
+        accessibilityRole={draggable ? 'adjustable' : 'image'}
+        accessibilityLabel={
+          draggable ? `${preset.name}, position ${index + 1} of ${count}` : preset.name
+        }
+        accessibilityActions={
+          draggable
+            ? [
+                { name: 'decrement', label: 'Move left' },
+                { name: 'increment', label: 'Move right' },
+              ]
+            : []
+        }
         onAccessibilityAction={(event) => {
+          if (!draggable) return;
           const next = event.nativeEvent.actionName === 'decrement' ? index - 1 : index + 1;
           if (next >= 0 && next < count) {
             onDrop(index, next);
@@ -145,6 +161,7 @@ function DraggableIcon({
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: glass ? `${accent.ink}8C` : accent.bg,
+              ...(highlight ? { borderWidth: EDGE.width, borderColor: EDGE.color } : {}),
             }}
           >
             <Icon size={glass ? 21 : 20} color={glass ? accent.bg : accent.ink} strokeWidth={1.6} />
@@ -152,7 +169,7 @@ function DraggableIcon({
               <Txt
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                weight="medium"
+                weight={highlight ? 'bold' : 'medium'}
                 style={{
                   color: glass ? '#F0F5ED' : accent.ink,
                   fontSize: 10,
@@ -169,6 +186,15 @@ function DraggableIcon({
     </GestureDetector>
   );
 }
+
+/**
+ * A highlighted tile (Home when you're heading home, or the place you've reached): its own
+ * colors (Home's grey), with a grey border and a hairline setting it apart from the others.
+ * ReminderActivity.tsx draws the same on the Lock Screen (it can't import, so it repeats EDGE).
+ */
+const EDGE = { color: '#959B97', width: 2.5 };
+/** The hairline between a highlighted first tile and the rest, as on the Lock Screen. */
+const DIVIDER_WIDTH = 1;
 
 const CARD_PADDING = 14;
 const CARD_BORDER = 1;
@@ -191,9 +217,13 @@ export function ActivityBannerPreview({
   showText = false,
   toBottom = false,
   width,
+  highlightId,
+  bare = false,
+  heading = 'Lock Screen banner preview',
+  subheading = 'Drag the icons to reorder them',
   onReorder,
   onAppearance,
-  onDragChange,
+  onDragChange = () => {},
 }: {
   presets: Preset[];
   design: Preferences['lockScreenStyle'];
@@ -211,9 +241,17 @@ export function ActivityBannerPreview({
    * The icons then start in their final places instead of settling into them.
    */
   width?: number;
-  onReorder: (ids: string[]) => void;
-  onAppearance: () => void;
-  onDragChange: (dragging: boolean) => void;
+  /** This check-in's tile is highlighted, as when you're heading home. */
+  highlightId?: string;
+  /** Just the banner and its heading, without the panel around them: for inside a form. */
+  bare?: boolean;
+  heading?: string;
+  subheading?: string;
+  /** Without it, the icons stay put: a picture of the banner, not a way to reorder it. */
+  onReorder?: (ids: string[]) => void;
+  /** Without it, there's no Appearance button. */
+  onAppearance?: () => void;
+  onDragChange?: (dragging: boolean) => void;
 }) {
   const { people, prefs, isDark, colors } = useApp();
   const insets = useSafeAreaInsets();
@@ -243,8 +281,13 @@ export function ActivityBannerPreview({
     setItems(presets);
   }, [presets]);
   const gap = glass ? 5 : 7;
+  // A highlighted first tile stands apart: a hairline after it, with a gap on either side.
+  const divided = items.length > 1 && items[0].id === highlightId;
+  const dividerRoom = divided ? gap + DIVIDER_WIDTH : 0;
   const slotWidth =
-    rowWidth && items.length ? (rowWidth - gap * (items.length - 1)) / items.length : 60;
+    rowWidth && items.length
+      ? (rowWidth - gap * (items.length - 1) - dividerRoom) / items.length
+      : 60;
   const startDrag = () => {
     draggingRef.current = true;
     onDragChange(true);
@@ -283,7 +326,7 @@ export function ActivityBannerPreview({
       itemsRef.current = next;
       pendingReset.current = true;
       setItems(next);
-      onReorder(next.map((preset) => preset.id));
+      onReorder?.(next.map((preset) => preset.id));
       return;
     }
     resetDrag();
@@ -295,36 +338,43 @@ export function ActivityBannerPreview({
         setPanelSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h }));
       }}
       style={{
-        marginTop: 20,
-        padding: PANEL_PADDING,
-        paddingTop: PANEL_PADDING - 2,
-        paddingBottom: PANEL_PADDING + (toBottom ? insets.bottom : 0),
+        marginTop: bare ? 4 : 20,
+        padding: bare ? 0 : PANEL_PADDING,
+        paddingTop: bare ? 0 : PANEL_PADDING - 2,
+        paddingBottom: bare ? 0 : PANEL_PADDING + (toBottom ? insets.bottom : 0),
         // Square: it runs edge to edge across the screen. The grey panel fades into the app's
         // background at the bottom (PanelFill); the charcoal one stays flat.
-        backgroundColor: panel === PANEL.grey ? undefined : panel.fill,
-        // Clips the gradient, drawn a little past the panel's edges.
-        overflow: 'hidden',
+        backgroundColor: bare || panel === PANEL.grey ? undefined : panel.fill,
+        // Clips the gradient, drawn a little past the panel's edges. Bare, there's none, and the
+        // banner's shadow shows in full.
+        overflow: bare ? 'visible' : 'hidden',
       }}
     >
-      {panel === PANEL.grey && (
+      {!bare && panel === PANEL.grey && (
         <PanelFill top={panel.fill} bottom={colors.background} {...panelSize} />
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
-          <Txt weight="rounded" style={{ fontSize: 17, color: panel.ink }}>
-            Lock Screen banner preview
+          <Txt weight="rounded" style={{ fontSize: 17, color: bare ? colors.text : panel.ink }}>
+            {heading}
           </Txt>
-          <Txt style={{ fontSize: 12, color: panel.soft }}>Drag the icons to reorder them</Txt>
+          {!!subheading && (
+            <Txt style={{ fontSize: 12, color: bare ? colors.muted : panel.soft }}>
+              {subheading}
+            </Txt>
+          )}
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open banner appearance"
-          onPress={onAppearance}
-          hitSlop={6}
-          style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.6 : 1 })}
-        >
-          <Palette size={24} color={panel.ink} />
-        </Pressable>
+        {onAppearance && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open banner appearance"
+            onPress={onAppearance}
+            hitSlop={6}
+            style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Palette size={24} color={panel.ink} />
+          </Pressable>
+        )}
       </View>
       <View
         style={{
@@ -418,6 +468,18 @@ export function ActivityBannerPreview({
           onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
           style={{ position: 'relative', height: 76 }}
         >
+          {divided && (
+            <View
+              style={{
+                position: 'absolute',
+                left: slotWidth + gap,
+                top: 8,
+                width: DIVIDER_WIDTH,
+                height: 60,
+                backgroundColor: glass ? '#FFFFFF33' : '#29403626',
+              }}
+            />
+          )}
           {items.map((preset, index) => (
             <DraggableIcon
               key={preset.id}
@@ -428,6 +490,9 @@ export function ActivityBannerPreview({
               gap={gap}
               glass={glass}
               labels
+              highlight={preset.id === highlightId}
+              draggable={!!onReorder}
+              offset={index > 0 ? dividerRoom : 0}
               active={active}
               activeId={activeId}
               target={target}

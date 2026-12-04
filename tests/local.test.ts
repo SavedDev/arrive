@@ -613,3 +613,25 @@ test('the banner keeps every favourite beside the highlighted Home, five tiles a
   assert.equal(bannerLabel('Grandma and Grandpa').length, 12);
   assert.equal(bannerLabel('Coffee shops'), 'Coffee shops');
 });
+test('vacation mode lasts the days picked, then ends by itself', async () => {
+  const { onVacation, vacationOver, vacationEnd, opensMessagesAfterCheckIn } =
+    await import('../src/lib/smart-checkin');
+  const now = new Date(2026, 11, 4, 9).getTime();
+  const day = 86_400_000;
+  assert.equal(vacationEnd(3, now), now + 3 * day);
+  assert.equal(vacationEnd(0, now), 0);
+  const threeDays = { vacationMode: true, pausedUntil: vacationEnd(3, now) };
+  assert.equal(onVacation(threeDays, now + day), true);
+  assert.equal(vacationOver(threeDays, now + day), false);
+  // Its days are up: no longer on vacation, and it's time to end it.
+  assert.equal(onVacation(threeDays, now + 3 * day), false);
+  assert.equal(vacationOver(threeDays, now + 3 * day), true);
+  // Until turned off: never over by itself.
+  const untilOff = { vacationMode: true, pausedUntil: 0 };
+  assert.equal(onVacation(untilOff, now + 365 * day), true);
+  assert.equal(vacationOver(untilOff, now + 365 * day), false);
+  assert.equal(onVacation({ vacationMode: false, pausedUntil: 0 }, now), false);
+  // Opening Messages after a check-in is its own setting, not part of vacation mode.
+  assert.equal(opensMessagesAfterCheckIn({ stayInArriveAfterCheckIn: false }), true);
+  assert.equal(opensMessagesAfterCheckIn({ stayInArriveAfterCheckIn: true }), false);
+});

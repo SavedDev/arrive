@@ -17,6 +17,7 @@ import {
 import { hasAccessCached } from '@/lib/access';
 import { usePretendAlwaysLocation } from '@/lib/dev-location';
 import { previewBannerReady } from '@/components/banner-ready';
+import { showCheckInSent } from '@/components/check-in-sent';
 import { activityShortcuts, errorMessage } from '@/lib/domain';
 import { simulatePlaceEvent, testDepartureReminder } from '@/lib/location';
 import { cancelReminders, enableNotifications } from '@/lib/notifications';
@@ -33,7 +34,14 @@ import {
   updateTestActivity,
 } from '@/lib/reminder-runtime';
 import { telUrl } from '@/lib/send-request';
-import { separationTriggerOn } from '@/lib/smart-checkin';
+import {
+  onVacation,
+  separationTriggerOn,
+  VACATION_DAYS,
+  vacationEnd,
+  vacationLength,
+} from '@/lib/smart-checkin';
+import { WheelPicker } from '@/components/wheel-picker';
 import {
   disableSmartReminders,
   disconnectSmartReminders,
@@ -44,7 +52,7 @@ import {
   updateSmartSettings,
   type SmartStatus,
 } from '@/lib/smart-reminders';
-import { initialPreferences } from '@/lib/types';
+import { initialPreferences, type Preferences } from '@/lib/types';
 import { fonts } from '@/design/theme';
 import { useApp } from '@/state/app';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -59,10 +67,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 export type SettingsSection =
-  'reminders' | 'notifications' | 'appearance' | 'privacy' | 'support' | 'developer';
+  'reminders' | 'notifications' | 'vacation' | 'appearance' | 'privacy' | 'support' | 'developer';
 const titles: Record<SettingsSection, string> = {
   reminders: 'Smart Check-In',
   notifications: 'Notifications',
+  vacation: 'Vacation mode',
   appearance: 'Appearance',
   privacy: 'Privacy & data',
   support: 'Help & support',
@@ -194,7 +203,17 @@ export default function SettingsSheet() {
   const partner = app.people.find((p) => p.smartPaired);
   const separation = separationTriggerOn(prefs);
   const remembered = app.places.filter((p) => p.enabled).length;
-  const fitContent = section !== 'developer' && (section !== 'reminders' || !prefs.smartCheckIn);
+  const fitContent = section !== 'developer' && section !== 'reminders';
+  // Vacation mode: Smart Check-In is on unless it pauses the banner, and the service (which
+  // judges going separate ways) and any pending reminder are told, as the old switch did.
+  async function setVacation(patch: Partial<Preferences>) {
+    const next = { ...prefs, ...patch };
+    const banners = !onVacation(next);
+    await app.updatePrefs({ ...patch, smartCheckIn: banners });
+    if (banners === prefs.smartCheckIn) return;
+    if (prefs.smartReminders && partner) await updateSmartSettings(banners, prefs.reminderMinutes);
+    if (!banners) await Promise.all([cancelReminders(), cancelPendingReminder()]);
+  }
   const refreshSmart = async () => {
     if (!process.env.EXPO_PUBLIC_SMART_REMINDERS_URL) return;
     const [status, runtimeError] = await Promise.all([getSmartStatus(), smartRuntimeError()]);
@@ -312,150 +331,128 @@ export default function SettingsSheet() {
     >
       {section === 'reminders' && (
         <>
+          {/* There's no switch: Smart Check-In is always on, unless vacation mode pauses it. */}
+          {onVacation(prefs) && <Notice text="Paused while vacation mode is on." />}
+          {/* Arrive keeps one person, so there's no one to choose here. */}
+          <Txt weight="medium" style={{ fontSize: 13, marginTop: 6, marginBottom: 9 }}>
+            Active days
+          </Txt>
+          <DayPicker
+            days={prefs.activeDays}
+            onChange={(activeDays) => run(() => app.updatePrefs({ activeDays }))}
+          />
+          <Txt weight="medium" style={{ fontSize: 13, marginTop: 18, marginBottom: 9 }}>
+            Show after
+          </Txt>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {([1, 5, 10] as const).map((n) => (
+              <Chip
+                key={n}
+                label={`${n} min`}
+                active={prefs.reminderMinutes === n}
+                onPress={() =>
+                  run(async () => {
+                    await app.updatePrefs({ reminderMinutes: n });
+                    if (separation) await updateSmartSettings(true, n);
+                  })
+                }
+              />
+            ))}
+          </View>
+          <Section title="Triggers" />
+          {Platform.OS === 'ios' && (
+            <Row
+              title="Going separate ways"
+              subtitle={
+                partner
+                  ? `When you and ${partner.name} clearly head different ways, anywhere.`
+                  : 'For someone who also uses Arrive. Pair when you share your QR from People.'
+              }
+              right={
+                <Toggle
+                  label="Going separate ways"
+                  disabled={!partner && !prefs.smartReminders}
+                  value={prefs.smartReminders}
+                  onChange={(value) =>
+                    run(async () => {
+                      if (value) await enableSmartReminders(prefs.reminderMinutes);
+                      else await disableSmartReminders(prefs.reminderMinutes);
+                      await app.updatePrefs({ smartReminders: value });
+                      if (value) await refreshSmart();
+                      else setSmartStatus(null);
+                    })
+                  }
+                />
+              }
+            />
+          )}
+          {separation && (
+            <>
+              <Notice
+                text={
+                  smartStatus?.pair
+                    ? `Paired${partner ? ` with ${partner.name}` : ''} · current signal: ${smartStatus.pair.proximityState || 'unknown'}. Only each phone's latest location is kept, never a history.`
+                    : 'Waiting for your person to scan your invitation. Nothing is uploaded until they do.'
+                }
+              />
+              {smartStatus?.pair && (
+                <Button
+                  label="Disconnect"
+                  variant="secondary"
+                  onPress={() =>
+                    run(async () => {
+                      await disconnectSmartReminders();
+                      // They stay in People as a normal recipient.
+                      await app.setSmartPartner(null);
+                      await app.updatePrefs({ smartReminders: false });
+                      setSmartStatus(null);
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
+          {/* Leaving places is always on: there's no switch, just what it does. */}
           <Row
-            title="Smart Check-In"
-            subtitle="A reminder on your Lock Screen to check in. Check-ins from Home always work."
+            title="Leaving places"
+            subtitle={
+              <>
+                Reminds you to check in {prefs.reminderMinutes} min after you leave{' '}
+                {remembered > 1 ? `one of your ${remembered} ` : remembered ? 'your ' : 'a '}
+                <PlacesLink>{remembered > 1 ? 'saved places' : 'saved place'}</PlacesLink> or the
+                spot where you last checked in.
+              </>
+            }
+          />
+          <ButtonMessage
+            label="“Leaving” message"
+            value={prefs.leavingMessage}
+            fallback={initialPreferences.leavingMessage}
+            placeholder="Leaving work now"
+            note="Sent from your Lock Screen when you leave somewhere you checked in. Leave it empty and Arrive names that place for you, like “Leaving work now”. Anything you write is sent as written."
+            onSave={(leavingMessage) => run(() => app.updatePrefs({ leavingMessage }))}
+          />
+          <ButtonMessage
+            label="“Homebound” message"
+            value={prefs.comingMessage}
+            fallback={initialPreferences.comingMessage}
+            note="Sent from your Lock Screen when you're heading home. It shows only when you've saved Home and aren't there. Your Home check-in is for when you get there."
+            onSave={(comingMessage) => run(() => app.updatePrefs({ comingMessage }))}
+          />
+          {/* What happens once a check-in is sent: on to Messages, or stay here. */}
+          <Row
+            title="Stay in Arrive after a check-in"
+            subtitle="Shows a confirmation instead of opening Messages."
             right={
               <Toggle
-                label="Smart Check-In"
-                value={prefs.smartCheckIn}
-                onChange={(on) =>
-                  run(async () => {
-                    await app.updatePrefs({ smartCheckIn: on });
-                    // Going separate ways is judged on the server, so it's told too.
-                    if (prefs.smartReminders && partner)
-                      await updateSmartSettings(on, prefs.reminderMinutes);
-                    if (!on) await Promise.all([cancelReminders(), cancelPendingReminder()]);
-                  })
+                label="Stay in Arrive after a check-in"
+                value={prefs.stayInArriveAfterCheckIn}
+                onChange={(stayInArriveAfterCheckIn) =>
+                  run(() => app.updatePrefs({ stayInArriveAfterCheckIn }))
                 }
               />
             }
           />
-          {prefs.smartCheckIn && (
-            <>
-              {/* Arrive keeps one person, so there's no one to choose here. */}
-              <Txt weight="medium" style={{ fontSize: 13, marginTop: 6, marginBottom: 9 }}>
-                Active days
-              </Txt>
-              <DayPicker
-                days={prefs.activeDays}
-                onChange={(activeDays) => run(() => app.updatePrefs({ activeDays }))}
-              />
-              <Txt weight="medium" style={{ fontSize: 13, marginTop: 18, marginBottom: 9 }}>
-                Show after
-              </Txt>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {([1, 5, 10] as const).map((n) => (
-                  <Chip
-                    key={n}
-                    label={`${n} min`}
-                    active={prefs.reminderMinutes === n}
-                    onPress={() =>
-                      run(async () => {
-                        await app.updatePrefs({ reminderMinutes: n });
-                        if (separation) await updateSmartSettings(true, n);
-                      })
-                    }
-                  />
-                ))}
-              </View>
-              <Section title="Triggers" />
-              {Platform.OS === 'ios' && (
-                <Row
-                  title="Going separate ways"
-                  subtitle={
-                    partner
-                      ? `When you and ${partner.name} clearly head different ways, anywhere.`
-                      : 'For someone who also uses Arrive. Pair when you share your QR from People.'
-                  }
-                  right={
-                    <Toggle
-                      label="Going separate ways"
-                      disabled={!partner && !prefs.smartReminders}
-                      value={prefs.smartReminders}
-                      onChange={(value) =>
-                        run(async () => {
-                          if (value) await enableSmartReminders(prefs.reminderMinutes);
-                          else await disableSmartReminders(prefs.reminderMinutes);
-                          await app.updatePrefs({ smartReminders: value });
-                          if (value) await refreshSmart();
-                          else setSmartStatus(null);
-                        })
-                      }
-                    />
-                  }
-                />
-              )}
-              {separation && (
-                <>
-                  <Notice
-                    text={
-                      smartStatus?.pair
-                        ? `Paired${partner ? ` with ${partner.name}` : ''} · current signal: ${smartStatus.pair.proximityState || 'unknown'}. Only each phone's latest location is kept, never a history.`
-                        : 'Waiting for your person to scan your invitation. Nothing is uploaded until they do.'
-                    }
-                  />
-                  {smartStatus?.pair && (
-                    <Button
-                      label="Disconnect"
-                      variant="secondary"
-                      onPress={() =>
-                        run(async () => {
-                          await disconnectSmartReminders();
-                          // They stay in People as a normal recipient.
-                          await app.setSmartPartner(null);
-                          await app.updatePrefs({ smartReminders: false });
-                          setSmartStatus(null);
-                        })
-                      }
-                    />
-                  )}
-                </>
-              )}
-              <Row
-                title="Leaving places"
-                subtitle={
-                  <>
-                    Reminds you to check in {prefs.reminderMinutes} min after you leave{' '}
-                    {remembered > 1 ? `one of your ${remembered} ` : remembered ? 'your ' : 'a '}
-                    <PlacesLink>{remembered > 1 ? 'saved places' : 'saved place'}</PlacesLink> or
-                    the spot where you last checked in.
-                  </>
-                }
-                right={
-                  <Toggle
-                    label="Leaving places"
-                    value={prefs.departureReminders}
-                    onChange={(v) =>
-                      run(async () => {
-                        await app.updatePrefs({ departureReminders: v });
-                        if (!v) await Promise.all([cancelReminders(), cancelPendingReminder()]);
-                      })
-                    }
-                  />
-                }
-              />
-              {prefs.departureReminders && (
-                <>
-                  <ButtonMessage
-                    label="“Leaving” message"
-                    value={prefs.leavingMessage}
-                    fallback={initialPreferences.leavingMessage}
-                    placeholder="Leaving work now"
-                    note="Sent from your Lock Screen when you leave somewhere you checked in. Leave it empty and Arrive names that place for you, like “Leaving work now”. Anything you write is sent as written."
-                    onSave={(leavingMessage) => run(() => app.updatePrefs({ leavingMessage }))}
-                  />
-                  <ButtonMessage
-                    label="“Homebound” message"
-                    value={prefs.comingMessage}
-                    fallback={initialPreferences.comingMessage}
-                    note="Sent from your Lock Screen when you're heading home. It shows only when you've saved Home and aren't there. Your Home check-in is for when you get there."
-                    onSave={(comingMessage) => run(() => app.updatePrefs({ comingMessage }))}
-                  />
-                </>
-              )}
-            </>
-          )}
           <Txt
             tone="muted"
             style={{ textAlign: 'center', fontSize: 11, lineHeight: 18, marginTop: 22 }}
@@ -537,6 +534,12 @@ export default function SettingsSheet() {
                 ['Open from Live Activity', async () => router.push('/check-in?from=reminder'), ''],
                 ['Paywall with trial', async () => router.push('/paywall?preview=trial'), ''],
                 [
+                  'Show “Check-in sent”',
+                  async () =>
+                    showCheckInSent({ to: 'Sarah', name: 'Gym', icon: 'gym', color: 'mint' }),
+                  '',
+                ],
+                [
                   'Show “You’re all set”',
                   async () => previewBannerReady(),
                   'Opened, and “Don’t show this again” is cleared.',
@@ -590,35 +593,87 @@ export default function SettingsSheet() {
           )}
         </>
       )}
+      {section === 'vacation' && (
+        <>
+          <Row
+            title="Vacation mode"
+            subtitle={
+              onVacation(prefs)
+                ? prefs.pausedUntil
+                  ? `On until ${new Date(prefs.pausedUntil).toLocaleString(undefined, {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}.`
+                  : 'On until you turn it off.'
+                : 'Pause Lock Screen banners and notifications while you’re away.'
+            }
+            right={
+              <Toggle
+                label="Vacation mode"
+                value={prefs.vacationMode}
+                onChange={(vacationMode) =>
+                  run(() =>
+                    setVacation({
+                      vacationMode,
+                      pausedUntil: vacationMode ? vacationEnd(prefs.vacationDays, Date.now()) : 0,
+                    }),
+                  )
+                }
+              />
+            }
+          />
+          {/* How long: picked while it's on, counted from the moment it's picked. */}
+          {prefs.vacationMode && (
+            <>
+              <Txt weight="medium" style={{ fontSize: 13, marginTop: 6, marginBottom: 9 }}>
+                How long
+              </Txt>
+              <WheelPicker
+                label="How long"
+                items={VACATION_DAYS.map((days) => ({ value: days, label: vacationLength(days) }))}
+                value={prefs.vacationDays}
+                onChange={(days) =>
+                  run(() =>
+                    setVacation({ vacationDays: days, pausedUntil: vacationEnd(days, Date.now()) }),
+                  )
+                }
+              />
+            </>
+          )}
+        </>
+      )}
       {section === 'notifications' && (
         <>
-          {/* The phone's own switch first: without it, none of the ones below can show. */}
-          <Row
-            title={allowed === 'granted' ? 'Notifications are on' : 'Notifications are off'}
-            subtitle={
-              Platform.OS === 'web'
-                ? 'Notifications are available in the iPhone app.'
-                : allowed === 'granted'
-                  ? 'Turn them off in your phone’s settings.'
+          {/* Only while they're off: without them, none of the ones below can show. */}
+          {allowed !== 'granted' && (
+            <Row
+              title="Notifications are off"
+              subtitle={
+                Platform.OS === 'web'
+                  ? 'Notifications are available in the iPhone app.'
                   : allowed === 'denied'
                     ? 'Tap to turn them on in your phone’s settings.'
                     : 'Tap to allow them.'
-            }
-            icon={Bell}
-            onPress={
-              Platform.OS === 'web'
-                ? undefined
-                : () =>
-                    run(async () => {
-                      try {
-                        if (allowed === 'undetermined') await enableNotifications();
-                        else await Linking.openSettings();
-                      } finally {
-                        await refreshAllowed();
-                      }
-                    })
-            }
-          />
+              }
+              icon={Bell}
+              onPress={
+                Platform.OS === 'web'
+                  ? undefined
+                  : () =>
+                      run(async () => {
+                        try {
+                          if (allowed === 'undetermined') await enableNotifications();
+                          else await Linking.openSettings();
+                        } finally {
+                          await refreshAllowed();
+                        }
+                      })
+              }
+            />
+          )}
           <Row
             title="Open phone settings"
             subtitle="Location and contacts access too"

@@ -18,6 +18,7 @@ import { AppProvider, useApp } from '@/state/app';
 import { Notice } from '@/components/ui';
 import { Runtime } from '@/components/runtime';
 import { BannerReadyModal } from '@/components/banner-ready';
+import { CheckInSentPopup } from '@/components/check-in-sent';
 // Configuration screens slide up as sheets. iOS animates modals natively;
 // Android needs the slide set explicitly.
 const SHEETS = [
@@ -102,6 +103,8 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
           <Runtime />
           {/* "You're all set": over any screen, once everything the banner needs is in place. */}
           <BannerReadyModal />
+          {/* "Check-in sent": over any screen, once Messages reports a check-in went. */}
+          <CheckInSentPopup />
         </>
       )}
     </View>

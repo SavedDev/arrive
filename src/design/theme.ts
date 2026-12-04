@@ -33,6 +33,8 @@ export const accents = {
   lavender: { bg: '#E7E1F8', ink: '#8573AB', dark: '#3E2F52' },
   cream: { bg: '#FBEDC9', ink: '#A68642', dark: '#4C4226' },
   rose: { bg: '#F7DFE0', ink: '#AD797D', dark: '#523035' },
+  /** Home's own grey: Home's color can't be changed, and no other check-in uses it. */
+  stone: { bg: '#E6E9E4', ink: '#5D6862', dark: '#38423D' },
 };
 export const fonts = {
   body: 'DMSans_400Regular',

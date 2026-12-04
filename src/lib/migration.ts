@@ -1,4 +1,4 @@
-import { OLD_LEAVING_MESSAGE } from './domain';
+import { OLD_LEAVING_MESSAGE, withBuiltIns } from './domain';
 import * as storage from './storage';
 import {
   initialPreferences,
@@ -9,7 +9,7 @@ import {
 } from './types';
 
 /** The data version this build writes. Clearing app data starts here too. */
-export const DATA_VERSION = 10;
+export const DATA_VERSION = 11;
 
 // Preserve custom shortcuts and places when upgrading the earlier prototype.
 // Old account IDs and server messages are never interpreted as local people or native sends.
@@ -160,6 +160,35 @@ export async function migrateLocalData() {
     const prefs = await storage.read<Partial<Preferences>>('preferences', {});
     if (prefs.leavingMessage === OLD_LEAVING_MESSAGE)
       await storage.write('preferences', { ...initialPreferences, ...prefs, leavingMessage: '' });
+  }
+  if (version < 11) {
+    // Home and Other are built in now: back if removed, under their own names, with icons from
+    // their own sets. Home stops being a favorite; it shows on the banner only highlighted.
+    const presets = await storage.read('presets', initialPresets);
+    await storage.write('presets', withBuiltIns(presets, initialPresets));
+    // There's no Smart Check-In switch any more (vacation mode pauses it instead), so it's on.
+    const prefs = await storage.read<Partial<Preferences>>('preferences', {});
+    // Leaving places has no switch either: always on.
+    await storage.write('preferences', {
+      ...initialPreferences,
+      ...prefs,
+      smartCheckIn: true,
+      departureReminders: true,
+    });
+    // Places no longer have a "Remember this place" switch: they're all remembered, up to the
+    // 20 iOS watches. One switched off before would otherwise stay off for good.
+    const places = await storage.read<Place[]>('places', []);
+    let watched = places.filter((p) => p.enabled).length;
+    await storage.write(
+      'places',
+      places.map((p) => {
+        // Home's place is always called Home now, like its check-in.
+        const named = p.presetId === 'home' ? { ...p, name: 'Home' } : p;
+        if (named.enabled || watched >= 20) return named;
+        watched += 1;
+        return { ...named, enabled: true };
+      }),
+    );
   }
   await storage.write('local-version', DATA_VERSION);
 }

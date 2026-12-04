@@ -4,6 +4,13 @@ import type { SymbolName } from '@/widgets/ReminderActivity';
 /** Visible fallback for binaries built before Arrive's exact Lucide widget assets were added. */
 export const sfSymbols: Record<IconName, SymbolName> = {
   home: 'house',
+  homeHeart: 'house',
+  homeWifi: 'house',
+  apartment: 'building',
+  castle: 'building.columns',
+  pinCheck: 'mappin.and.ellipse',
+  navigation: 'location.north',
+  flag: 'flag',
   gym: 'dumbbell',
   grocery: 'basket',
   coffee: 'cup.and.saucer',

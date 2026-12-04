@@ -18,8 +18,14 @@ import {
   smartInvitePending,
   syncCheckInSchedule,
   syncSmartRuntime,
+  updateSmartSettings,
 } from '@/lib/smart-reminders';
-import { needsSmartService, separationTriggerOn } from '@/lib/smart-checkin';
+import {
+  AFTER_VACATION,
+  needsSmartService,
+  separationTriggerOn,
+  vacationOver,
+} from '@/lib/smart-checkin';
 import { useAccess } from '@/lib/access';
 import { ADD_HOME_KIND, syncAddHomeReminder } from '@/lib/home-reminder';
 export function Runtime() {
@@ -90,17 +96,45 @@ export function Runtime() {
   }, []);
   // "Add Home" nudges: scheduled while there's no Home, cancelled once there is. Rechecked on
   // return, since notifications may have been allowed in the meantime.
-  const { smartCheckIn, onboardingDone } = prefs;
+  const { smartCheckIn, onboardingDone, vacationMode, pausedUntil } = prefs;
   useEffect(() => {
     if (!ready) return;
     const sync = () =>
-      void syncAddHomeReminder({ smartCheckIn, onboardingDone }, places).catch(() => {});
+      void syncAddHomeReminder(
+        { smartCheckIn, onboardingDone, vacationMode, pausedUntil },
+        places,
+      ).catch(() => {});
     sync();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync();
     });
     return () => sub.remove();
-  }, [ready, places, smartCheckIn, onboardingDone]);
+  }, [ready, places, smartCheckIn, onboardingDone, vacationMode, pausedUntil]);
+  // Vacation mode ends by itself once its days are up: checked at launch, on every return, and
+  // right on time while Arrive is open. (Noticing you leave a place checks too, in the
+  // background.) Smart Check-In comes back on, and the service is told.
+  useEffect(() => {
+    if (!ready || !vacationMode) return;
+    const end = () => {
+      if (!vacationOver({ vacationMode, pausedUntil })) return;
+      void updatePrefs(AFTER_VACATION).catch(() => {});
+      if (prefs.smartReminders)
+        void updateSmartSettings(true, prefs.reminderMinutes).catch(() => {});
+    };
+    end();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') end();
+    });
+    const timer = pausedUntil
+      ? setTimeout(end, Math.max(0, pausedUntil - Date.now()) + 500)
+      : undefined;
+    return () => {
+      sub.remove();
+      clearTimeout(timer);
+    };
+    // The app's actions are recreated every render; the end time is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, vacationMode, pausedUntil]);
   useEffect(() => {
     if (!ready) return;
     void syncGeofences(places).catch(() => {});

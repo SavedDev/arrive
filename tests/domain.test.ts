@@ -5,11 +5,15 @@ import {
   activityPresets,
   activityShortcuts,
   distance,
+  HOME_ICONS,
+  isBuiltIn,
+  OTHER_ICONS,
   singleFlight,
   sortedPresets,
   suggestedMessage,
   validCoordinates,
   validatePreset,
+  withBuiltIns,
 } from '../src/lib/domain';
 import { initialPresets, type Place, type Visit } from '../src/lib/types';
 const place: Place = {
@@ -39,23 +43,27 @@ test('presets work without physical destinations; validate names and messages', 
   assert.throws(() => validatePreset({ name: 'Gym', message: 'x'.repeat(501) }));
   assert.equal(suggestedMessage(' Gym '), "I've arrived at Gym! ❤️");
 });
-test('favorites never reorder My check-ins and Other stays first', () => {
+test('Home, then Other, come first, and favorites never reorder My check-ins', () => {
   const list = initialPresets.map((p) => ({ ...p, favorite: p.id === 'coffee' }));
   assert.deepEqual(
     sortedPresets(list).map((preset) => preset.id),
-    ['elsewhere', 'work', 'grocery', 'home', 'gym', 'coffee'],
+    ['home', 'elsewhere', 'work', 'grocery', 'gym', 'coffee'],
   );
-  assert.equal(list[0].id, 'elsewhere');
 });
-test('activity order keeps new presets and ignores removed preset ids', () => {
+test('activity order keeps new presets, ignores removed ids, and never offers Home', () => {
   assert.deepEqual(
     activityPresets(initialPresets, ['coffee', 'missing', 'home']).map((preset) => preset.id),
-    ['coffee', 'home', 'elsewhere', 'work', 'grocery', 'gym'],
+    ['coffee', 'elsewhere', 'work', 'grocery', 'gym'],
   );
 });
-test('activity shortcuts include every favorite and adapt from two to four', () => {
-  const favorite = (count: number) =>
-    initialPresets.map((preset, index) => ({ ...preset, favorite: index < count }));
+test('activity shortcuts include every favorite and adapt from two to four, never Home', () => {
+  const favorite = (count: number) => {
+    const ids = initialPresets.filter((p) => p.id !== 'home').map((p) => p.id);
+    return initialPresets.map((preset) => ({
+      ...preset,
+      favorite: ids.indexOf(preset.id) >= 0 && ids.indexOf(preset.id) < count,
+    }));
+  };
   assert.deepEqual(
     activityShortcuts(favorite(0), []).map((preset) => preset.id),
     ['elsewhere', 'work'],
@@ -66,8 +74,41 @@ test('activity shortcuts include every favorite and adapt from two to four', () 
     activityShortcuts(favorite(4), ['coffee', 'home', 'gym', 'grocery', 'work']).map(
       (preset) => preset.id,
     ),
-    ['home', 'grocery', 'work', 'elsewhere'],
+    ['gym', 'grocery', 'work', 'elsewhere'],
   );
+  // Even a Home saved as a favorite by an older version isn't a regular tile.
+  const homeFavorite = initialPresets.map((p) => ({ ...p, favorite: p.id === 'home' }));
+  assert.ok(!activityShortcuts(homeFavorite, []).some((p) => p.id === 'home'));
+});
+test('Home and Other are built in: restored, renamed back, own icons, Home never a favorite', () => {
+  const others = initialPresets.filter((p) => p.id !== 'home' && p.id !== 'elsewhere');
+  const old = [
+    ...others,
+    {
+      ...initialPresets.find((p) => p.id === 'home')!,
+      name: 'Casa',
+      icon: 'gym' as const,
+      favorite: true,
+    },
+  ];
+  const fixed = withBuiltIns(old, initialPresets);
+  const home = fixed.find((p) => p.id === 'home')!;
+  const other = fixed.find((p) => p.id === 'elsewhere')!;
+  assert.deepEqual(
+    [home.name, home.icon, home.favorite, home.color],
+    ['Home', 'home', false, 'stone'],
+  );
+  // Other was removed: it's back, as first installed.
+  assert.deepEqual([other.name, other.icon], ['Other', 'pin']);
+  assert.equal(fixed.length, initialPresets.length);
+  // An icon from its own set is kept; everything else is left alone.
+  assert.equal(withBuiltIns([{ ...home, icon: 'castle' }], [])[0].icon, 'castle');
+  assert.ok(HOME_ICONS.every((icon) => !OTHER_ICONS.includes(icon)));
+  assert.deepEqual(
+    withBuiltIns(others, []).map((p) => p.name),
+    others.map((p) => p.name),
+  );
+  assert.equal(isBuiltIn('home') && isBuiltIn('elsewhere') && !isBuiltIn('work'), true);
 });
 test('a specific arrival reminder requires an isolated place and a fresh precise fix', () => {
   assert.equal(arrivalDecision(place, [place], visit, now, fix), 'ask');
@@ -137,4 +178,35 @@ test('a failed operation remains retryable', async () => {
   });
   await assert.rejects(send(), /offline/);
   assert.equal(await send(), 'accepted');
+});
+test('onboarding keeps the starter check-ins picked, as favorites up to the banner’s four', async () => {
+  const { withStarters } = await import('../src/lib/domain');
+  const { starterChoices, STARTER_PICKS } = await import('../src/lib/types');
+  const ids = (picked: string[]) =>
+    withStarters(initialPresets, picked, starterChoices).map((p) => p.id);
+  // The defaults not picked go; Home and Other always stay.
+  assert.deepEqual(ids(STARTER_PICKS), ['elsewhere', 'home', 'work', 'grocery']);
+  assert.deepEqual(ids([]), ['elsewhere', 'home']);
+  // Offered order, whatever order they were tapped in.
+  assert.deepEqual(ids(['school', 'gym']), ['elsewhere', 'home', 'school', 'gym']);
+  // The banner's favorites are the first four picked, in the order offered; Other isn't one.
+  const all = withStarters(
+    initialPresets,
+    starterChoices.map((c) => c.id),
+    starterChoices,
+  );
+  assert.deepEqual(
+    all.filter((p) => p.favorite).map((p) => p.id),
+    starterChoices.slice(0, 4).map((c) => c.id),
+  );
+  assert.deepEqual(
+    withStarters(initialPresets, ['park', 'school'], starterChoices)
+      .filter((p) => p.favorite)
+      .map((p) => p.id),
+    ['school', 'park'],
+  );
+  assert.deepEqual(
+    all.map((p) => p.order),
+    all.map((_, i) => i),
+  );
 });

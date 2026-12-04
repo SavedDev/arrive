@@ -1,13 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
+import { Linking, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { historyForResult } from '@/lib/composer';
-import { errorMessage, leavingText } from '@/lib/domain';
-import {
-  anchorHere,
-  cancelArrivalNotice,
-  clearAnchor,
-  markManualArrival,
-} from '@/lib/location';
+import { errorMessage, firstName, leavingText } from '@/lib/domain';
+import { showCheckInSent } from '@/components/check-in-sent';
+import { anchorHere, cancelArrivalNotice, clearAnchor, markManualArrival } from '@/lib/location';
 import { openComposer } from '@/lib/messaging';
 import { confirmSend } from '@/lib/notifications';
 import {
@@ -16,6 +13,8 @@ import {
   markCheckingIn,
   readReminder,
 } from '@/lib/reminder-runtime';
+import { smsUrl } from '@/lib/send-request';
+import { opensMessagesAfterCheckIn } from '@/lib/smart-checkin';
 import type { Preset } from '@/lib/types';
 import { useApp } from '@/state/app';
 
@@ -48,9 +47,23 @@ export async function leavingPreset(template: string): Promise<Preset> {
   };
 }
 
+/** Lets the message sheet finish sliding away before Messages opens. */
+const SHEET_CLOSE_MS = 350;
+/** Opens Messages to your conversation with `phone`. False when it can't. */
+async function openConversation(phone: string) {
+  const url = smsUrl(phone);
+  if (!url || Platform.OS === 'web') return false;
+  await new Promise((done) => setTimeout(done, SHEET_CLOSE_MS));
+  return Linking.openURL(url).then(
+    () => true,
+    () => false,
+  );
+}
+
 /**
  * Sends a check-in: opens Messages with the check-in's words and person, then records what
- * Messages reported. Arrive never sends on its own; the person taps Send in Messages.
+ * Messages reported. Arrive never sends on its own; the person taps Send in Messages. Once it's
+ * sent, Messages itself opens to that conversation.
  */
 export function useSendCheckIn() {
   const app = useApp();
@@ -132,6 +145,16 @@ export function useSendCheckIn() {
               : { kind: 'arrival', presetId: preset.id, name: preset.name },
           ),
         ]);
+        // Then on to Messages, to the conversation with the check-in just sent (Arrive's
+        // bookkeeping is done first, while it's still on screen). If you'd rather stay in Arrive
+        // (Settings), or Messages can't open, "Check-in sent" says so here instead.
+        if (!opensMessagesAfterCheckIn(app.prefs) || !(await openConversation(person.phone)))
+          showCheckInSent({
+            to: firstName(person.name),
+            name: preset.name,
+            icon: preset.icon,
+            color: preset.color,
+          });
       } else setNote('Messages didn’t confirm it was sent. Check Messages to make sure it went.');
     } catch (e) {
       setError(errorMessage(e));

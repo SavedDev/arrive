@@ -117,3 +117,32 @@ export const bannerReady = (s: {
   s.alwaysLocation &&
   s.people.length > 0 &&
   homeOn(s.places);
+
+// ---- Vacation mode ----------------------------------------------------------------------------
+
+/** The lengths vacation mode offers, in days: 1 to 30, then 0, until you turn it off. */
+export const VACATION_DAYS = [...Array.from({ length: 30 }, (_, i) => i + 1), 0];
+/** "1 day", "12 days", or "Until I turn it off". */
+export const vacationLength = (days: number) =>
+  days === 0 ? 'Until I turn it off' : `${days} ${days === 1 ? 'day' : 'days'}`;
+/** When vacation mode turned on at `from` for `days` ends; 0 when it lasts until turned off. */
+export const vacationEnd = (days: number, from: number) =>
+  days > 0 ? from + days * 86_400_000 : 0;
+/**
+ * On vacation right now: turned on, and its days (if it has any) aren't up. While it is, the
+ * Lock Screen banner and notifications are paused.
+ */
+export const onVacation = (
+  p: Pick<Preferences, 'vacationMode' | 'pausedUntil'>,
+  now = Date.now(),
+) => p.vacationMode && (!p.pausedUntil || now < p.pausedUntil);
+/** Turned on, but its days are up: time for it to end. */
+export const vacationOver = (
+  p: Pick<Preferences, 'vacationMode' | 'pausedUntil'>,
+  now = Date.now(),
+) => p.vacationMode && !onVacation(p, now);
+/** What ending vacation mode saves: off, and Smart Check-In back on. */
+export const AFTER_VACATION = { vacationMode: false, pausedUntil: 0, smartCheckIn: true } as const;
+/** After a check-in, Messages opens, unless you'd rather stay in Arrive (a general setting). */
+export const opensMessagesAfterCheckIn = (p: Pick<Preferences, 'stayInArriveAfterCheckIn'>) =>
+  !p.stayInArriveAfterCheckIn;

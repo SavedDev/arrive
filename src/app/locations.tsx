@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { AppState, Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronRight, Plus } from 'lucide-react-native';
-import { Button, Card, Notice, PresetIcon, Screen, Txt, styles } from '@/components/ui';
+import { Button, Card, Notice, PresetIcon, Screen, Txt } from '@/components/ui';
 import { useApp } from '@/state/app';
 import { monitoringStatus } from '@/lib/location';
 import { usesGoogleSearch } from '@/lib/places';
@@ -90,19 +90,6 @@ export default function Locations() {
                   <Txt tone="muted" style={{ fontSize: 12 }} numberOfLines={1}>
                     {p.address}
                   </Txt>
-                  <View style={[styles.row, { gap: 5, marginTop: 7 }]}>
-                    <View
-                      style={{
-                        width: 5,
-                        height: 5,
-                        borderRadius: 3,
-                        backgroundColor: p.enabled ? colors.green : colors.muted,
-                      }}
-                    />
-                    <Txt tone={p.enabled ? 'green' : 'muted'} style={{ fontSize: 10 }}>
-                      {p.enabled ? 'Remembered' : 'Not remembered'}
-                    </Txt>
-                  </View>
                 </View>
                 <ChevronRight size={18} color={colors.muted} />
               </Card>

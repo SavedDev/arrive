@@ -155,7 +155,6 @@ export function CheckInArt({
           <G>
             {/* The Smart Check-In banner */}
             <Rect x="58" y="128" width="204" height="106" rx="18" fill="#F3F4EF" opacity="0.97" />
-            <Rect x="66" y="136" width="188" height="36" rx="12" fill="#E7E9E3" />
             {/* The logo and name, with the line under it starting where the name starts */}
             <BannerWordmark x={73} y={139} h={22} />
             <Text
@@ -283,7 +282,8 @@ export function CheckInArt({
 
 /** Step 3: two people, each with their phone, tapping phones: kept in the loop. */
 export function PeopleArt({ width = 240 }: { width?: number }) {
-  const height = (width * 170) / 240;
+  // 180 tall: the tilted phones' lower corners reach about 175, past the old bottom edge.
+  const height = (width * 180) / 240;
   const face = (cx: number, cy: number, hair: string, shirt: string, long: boolean) => (
     <G>
       <Circle cx={cx} cy={cy} r="27" fill="#F8E7D8" />
@@ -347,10 +347,10 @@ export function PeopleArt({ width = 240 }: { width?: number }) {
     top: 0,
     width,
     height,
-    transformOrigin: `${(originX / 240) * 100}% ${(originY / 170) * 100}%`,
+    transformOrigin: `${(originX / 240) * 100}% ${(originY / 180) * 100}%`,
   });
   const art = (child: React.ReactNode) => (
-    <Svg width={width} height={height} viewBox="0 0 240 170">
+    <Svg width={width} height={height} viewBox="0 0 240 180">
       {child}
     </Svg>
   );
@@ -784,7 +784,7 @@ function DrawnArrow({ clock }: { clock: SharedValue<number> }) {
     opacity: interpolate(arrowDrawn(clock.value), [0.82, 1], [0, 1], Extrapolation.CLAMP),
   }));
   return (
-    <G stroke="#287B5A" strokeWidth={4} strokeLinecap="round" fill="none">
+    <G stroke="#5A605D" strokeWidth={4} strokeLinecap="round" fill="none">
       <AnimatedPath
         d="M150 222C176 242 206 230 212 194"
         strokeDasharray={[ARROW_LENGTH, ARROW_LENGTH]}

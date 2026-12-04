@@ -4,6 +4,13 @@ import { iconNames, type IconName } from './types';
 // Plain data, so search can be unit tested without the icon components.
 export const iconKeywords: Record<IconName, string[]> = {
   home: ['house', 'apartment', 'place', 'back'],
+  homeHeart: ['house', 'home', 'love', 'family'],
+  homeWifi: ['house', 'home', 'internet', 'online'],
+  apartment: ['home', 'building', 'flat', 'condo'],
+  castle: ['home', 'palace', 'house'],
+  pinCheck: ['location', 'place', 'arrived', 'here', 'done'],
+  navigation: ['location', 'arrow', 'direction', 'somewhere'],
+  flag: ['location', 'goal', 'finish', 'somewhere', 'marker'],
   gym: ['workout', 'fitness', 'exercise', 'weights', 'dumbbell', 'training'],
   grocery: ['groceries', 'supermarket', 'food', 'market', 'basket'],
   coffee: ['cafe', 'café', 'latte', 'tea', 'drink', 'cup'],

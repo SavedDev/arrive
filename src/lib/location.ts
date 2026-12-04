@@ -45,6 +45,7 @@ import {
   scheduleDepartureReminder,
 } from './reminder-runtime';
 import { uploadUsefulLocation } from './smart-reminders';
+import { endVacationIfOver } from './vacation';
 const TASK = 'arrive-geofence-v1';
 let events: Promise<void> = Promise.resolve();
 // A remembered place's geofence is one of Smart Check-In's two triggers: leaving it (after a
@@ -64,7 +65,10 @@ async function handleEvent(
     return;
   }
   const places = await read<Place[]>('places', []),
-    prefs = { ...initialPreferences, ...(await read('preferences', initialPreferences)) };
+    prefs = await endVacationIfOver({
+      ...initialPreferences,
+      ...(await read('preferences', initialPreferences)),
+    });
   if (region.identifier === ANCHOR_REGION) return handleAnchorEvent(eventType, places, prefs);
   const place = places.find((p) => p.id === region.identifier && p.enabled);
   if (!place) return;

@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { addHomeTimes, homeMissing } from './smart-checkin';
+import { addHomeTimes, homeMissing, onVacation } from './smart-checkin';
 import { read, write } from './storage';
 import type { Place, Preferences } from './types';
 
@@ -13,11 +13,12 @@ export const ADD_HOME_KIND = 'add-home';
  * is added. Two at most, ever.
  */
 export async function syncAddHomeReminder(
-  prefs: Pick<Preferences, 'smartCheckIn' | 'onboardingDone'>,
+  prefs: Pick<Preferences, 'smartCheckIn' | 'onboardingDone' | 'vacationMode' | 'pausedUntil'>,
   places: Pick<Place, 'presetId'>[],
 ) {
   if (Platform.OS === 'web') return;
-  if (!homeMissing(prefs, places)) {
+  // Not while vacation mode pauses notifications; they come back when it's off.
+  if (!homeMissing(prefs, places) || onVacation(prefs)) {
     await Promise.all(IDS.map((id) => Notifications.cancelScheduledNotificationAsync(id)));
     return;
   }

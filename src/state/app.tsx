@@ -3,6 +3,7 @@ import { AppState, useColorScheme } from 'react-native';
 import {
   initialPreferences,
   initialPresets,
+  starterChoices,
   type Preset,
   type Place,
   type Preferences,
@@ -16,8 +17,11 @@ import { validatePerson } from '@/lib/people';
 import {
   MAX_ACTIVITY_SHORTCUTS,
   MIN_ACTIVITY_SHORTCUTS,
+  isBuiltIn,
   sortedPresets,
   validatePreset,
+  withBuiltIns,
+  withStarters,
   errorMessage,
 } from '@/lib/domain';
 import { dark, light } from '@/design/theme';
@@ -41,6 +45,8 @@ type Model = {
   savePreset: (p: Preset) => Promise<void>;
   deletePreset: (id: string) => Promise<void>;
   reorderPreset: (id: string, direction: number) => Promise<void>;
+  /** Onboarding: keeps the starter check-ins picked, drops the rest. */
+  chooseStarters: (picked: string[]) => Promise<void>;
   savePlace: (p: Place) => Promise<void>;
   deletePlace: (id: string) => Promise<void>;
   /** Arrive keeps one person: saving someone new replaces whoever was there. */
@@ -116,7 +122,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.current.prefs = next;
     setPrefs(next);
   }
-  async function savePreset(p: Preset) {
+  async function savePreset(input: Preset) {
+    // Home and Other keep their names and their own icons; Home is never a favorite.
+    const p = isBuiltIn(input.id) ? withBuiltIns([input], [])[0] : input;
     validatePreset(p);
     const existing = state.current.presets.find((preset) => preset.id === p.id);
     const favoriteCount = state.current.presets.filter((preset) => preset.favorite).length;
@@ -134,7 +142,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // The Lock Screen reminder shows check-ins as buttons.
     void reconcileReminder().catch(() => {});
   }
+  async function chooseStarters(picked: string[]) {
+    const next = withStarters(state.current.presets, picked, starterChoices);
+    await storage.write('presets', next);
+    state.current.presets = next;
+    setPresets(next);
+    void reconcileReminder().catch(() => {});
+  }
   async function deletePreset(id: string) {
+    if (isBuiltIn(id)) throw new Error('Home and Other are built in, so they can’t be removed.');
     const preset = state.current.presets.find((item) => item.id === id);
     if (
       preset?.favorite &&
@@ -271,6 +287,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         savePreset,
         deletePreset,
         reorderPreset,
+        chooseStarters,
         savePlace,
         deletePlace,
         savePerson,

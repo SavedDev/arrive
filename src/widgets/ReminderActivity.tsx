@@ -13,6 +13,7 @@ import {
   minimumScaleFactor,
   padding,
   resizable,
+  strokeBorder,
 } from '@expo/ui/swift-ui/modifiers';
 import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
 import type { ComponentProps, ReactElement } from 'react';
@@ -30,7 +31,10 @@ export type ReminderPlace = {
   bg: string;
   ink: string;
   dark: string;
-  /** The saved place you just arrived at: shown first, in Arrive green, so it stands out. */
+  /**
+   * Home when you're heading home, or the place you've reached: shown first, in its own colors
+   * (Home's grey) with a grey border and a hairline after it, so it stands out.
+   */
   highlight?: boolean;
 };
 
@@ -211,6 +215,15 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
     );
   // The app puts the label 3pt under the glyph; the image's padding already covers part of that.
   const labelGap = (size: number) => (props.exactIcons ? 3 - size / 12 : 3);
+  // The highlighted tile (Home when you're heading home, or the place you've reached) gets a
+  // grey border, and a hairline after it (see choices). The in-app
+  // preview (activity-banner-preview.tsx) draws the same, from the same colors.
+  const highlightBorder = strokeBorder({
+    content: '#959B97',
+    style: { lineWidth: 2.5 },
+    shape: 'roundedRectangle',
+    cornerRadius: 15,
+  });
   // Light card: a rounded, tinted tile.
   const tileLook = (p: ReminderPlace, showLabel: boolean) => (
     <VStack
@@ -219,16 +232,17 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
         // Two frames: expo-ui ignores maxWidth when a height is given in the same frame.
         frame({ maxWidth: fill }),
         frame({ height: 58 }),
-        background(p.highlight ? '#287B5A' : dark ? p.dark : p.bg),
+        background(dark ? p.dark : p.bg),
         clipShape('roundedRectangle', 15),
+        ...(p.highlight ? [highlightBorder] : []),
       ]}
     >
-      {presetIcon(p, 20, p.highlight ? '#FFFFFF' : dark ? p.bg : p.ink)}
+      {presetIcon(p, 20, dark ? p.bg : p.ink)}
       {showLabel && (
         <Text
           modifiers={[
             font({ size: 10, weight: p.highlight ? 'semibold' : 'medium' }),
-            foregroundStyle(p.highlight ? '#FFFFFF' : dark ? ink : p.ink),
+            foregroundStyle(dark ? ink : p.ink),
             lineLimit(1),
             minimumScaleFactor(0.7),
           ]}
@@ -245,15 +259,16 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       modifiers={[
         frame({ maxWidth: fill }),
         frame({ height: 58 }),
-        background(p.highlight ? '#2E9A6C' : `${p.ink}8C`),
+        background(`${p.ink}8C`),
         clipShape('roundedRectangle', 15),
+        ...(p.highlight ? [highlightBorder] : []),
       ]}
     >
-      {presetIcon(p, 21, p.highlight ? '#FFFFFF' : p.bg)}
+      {presetIcon(p, 21, p.bg)}
       {showLabel && (
         <Text
           modifiers={[
-            font({ size: 10, weight: 'medium' }),
+            font({ size: 10, weight: p.highlight ? 'semibold' : 'medium' }),
             foregroundStyle('#F0F5ED'),
             lineLimit(1),
             minimumScaleFactor(0.7),
@@ -352,7 +367,11 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
           </Link>
         )}
         {coming && places.length > 0 && divider(compact ? 48 : 60)}
-        {places.map((p) => pick(p, light ? tileLook(p, showLabels) : glassTileLook(p, showLabels)))}
+        {places.flatMap((p, i) => {
+          const tile = pick(p, light ? tileLook(p, showLabels) : glassTileLook(p, showLabels));
+          // A highlighted first tile stands apart from the rest.
+          return i === 1 && places[0].highlight ? [divider(compact ? 48 : 60), tile] : [tile];
+        })}
       </HStack>
     );
   };

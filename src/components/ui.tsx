@@ -1,5 +1,6 @@
 import { presetIcons } from '@/design/icons';
 import { accents, fonts } from '@/design/theme';
+import { HOME_PRESET_ID } from '@/lib/domain';
 import { initials } from '@/lib/people';
 import type { Person, Preset } from '@/lib/types';
 import { useApp } from '@/state/app';
@@ -12,6 +13,7 @@ import {
   Check,
   ChevronRight,
   Heart,
+  Lock,
   MapPin,
   Plus,
   Star,
@@ -45,6 +47,7 @@ import {
 } from 'react-native-keyboard-controller';
 import Animated, {
   Easing,
+  interpolateColor,
   SlideInLeft,
   SlideOutLeft,
   useAnimatedStyle,
@@ -484,11 +487,24 @@ export function Button({
   disabled?: boolean;
   style?: ViewStyle;
 }) {
-  const { colors } = useApp();
+  const { colors, isDark } = useApp();
   const color =
     variant === 'primary' ? '#FFFFFF' : variant === 'danger' ? colors.danger : colors.green;
+  // Pressed, the button eases to a deeper shade and back, instead of flickering.
+  const [rest, down] =
+    variant === 'primary'
+      ? ['#287B5A', '#1D5F45']
+      : variant === 'secondary'
+        ? [colors.softGreen, isDark ? '#36533F' : '#D9E8D3']
+        : variant === 'danger'
+          ? ['rgba(178, 68, 68, 0)', 'rgba(178, 68, 68, 0.12)']
+          : ['rgba(40, 123, 90, 0)', 'rgba(40, 123, 90, 0.10)'];
+  const press = useSharedValue(0);
+  const fill = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(press.get(), [0, 1], [rest, down]),
+  }));
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
@@ -496,24 +512,25 @@ export function Button({
       aria-busy={loading}
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={() => {
+        press.set(withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) }));
+      }}
+      onPressOut={() => {
+        press.set(withTiming(0, { duration: 260, easing: Easing.out(Easing.quad) }));
+      }}
+      style={[
         {
           minHeight: 54,
           paddingHorizontal: 22,
           paddingVertical: 14,
           borderRadius: 18,
-          backgroundColor:
-            variant === 'primary'
-              ? '#287B5A'
-              : variant === 'secondary'
-                ? colors.softGreen
-                : 'transparent',
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 10,
-          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+          opacity: disabled ? 0.45 : 1,
         },
+        fill,
         style,
       ]}
     >
@@ -525,7 +542,7 @@ export function Button({
       <Txt weight="bold" style={{ color, fontSize: 15 }}>
         {label}
       </Txt>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 export function IconButton({
@@ -877,6 +894,15 @@ export function PresetGrid({
         >
           {p.name}
         </Txt>
+        {/* Home is built in: a small lock where a favourite's star would be. */}
+        {p.id === HOME_PRESET_ID && !active && !mini && (
+          <View
+            style={{ position: 'absolute', top: 9, right: 9 }}
+            accessibilityLabel="Locked check-in"
+          >
+            <Lock size={12} color={isDark ? '#DAE5D5' : accent.ink} strokeWidth={2.4} />
+          </View>
+        )}
         {/* Favourites are for sending; a mini tile only marks what's chosen. */}
         {p.favorite && !active && !mini && (
           <View style={{ position: 'absolute', top: 9, right: 9 }}>

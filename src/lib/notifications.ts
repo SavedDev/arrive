@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import type { HistoryEntry } from './types';
+import { onVacation } from './smart-checkin';
+import { read } from './storage';
+import { initialPreferences, type HistoryEntry, type Preferences } from './types';
 export function initializeNotifications() {
   if (Platform.OS === 'web') return;
   Notifications.setNotificationHandler({
@@ -46,6 +48,9 @@ export async function localNotice(
 ) {
   if (Platform.OS === 'web') return '';
   if (!(await Notifications.getPermissionsAsync()).granted) return '';
+  // Vacation mode pauses them all.
+  const prefs = { ...initialPreferences, ...(await read<Partial<Preferences>>('preferences', {})) };
+  if (onVacation(prefs)) return '';
   return Notifications.scheduleNotificationAsync({
     identifier,
     content: {

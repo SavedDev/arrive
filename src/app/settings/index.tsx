@@ -10,6 +10,7 @@ import {
   FlaskConical,
   MapPin,
   Shield,
+  TreePalm,
   Users,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -31,6 +32,7 @@ export default function Settings() {
     { title: 'Smart Check-In', icon: Bell, href: section('reminders') },
     { title: 'History', icon: Clock, href: '/history' },
     { title: 'Notifications', icon: BellRing, href: section('notifications') },
+    { title: 'Vacation mode', icon: TreePalm, href: section('vacation') },
     { title: 'Arrive Plus', icon: Crown, href: '/subscription' },
     { title: 'Privacy & data', icon: Shield, href: section('privacy') },
     { title: 'Help & support', icon: HelpCircle, href: section('support') },
@@ -52,8 +54,10 @@ export default function Settings() {
       }
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {tiles.map((t) => {
+        {tiles.map((t, i) => {
           const Icon = t.icon;
+          // An odd one out at the end runs the full width, its name beside its icon.
+          const wide = i === tiles.length - 1 && tiles.length % 2 === 1;
           return (
             <Pressable
               key={t.title}
@@ -63,13 +67,15 @@ export default function Settings() {
               style={({ pressed }) => ({
                 flexBasis: '47%',
                 flexGrow: 1,
-                minHeight: 112,
+                minHeight: wide ? undefined : 112,
                 padding: 16,
                 borderRadius: 22,
                 backgroundColor: colors.surface,
                 borderWidth: 1,
                 borderColor: colors.border,
-                justifyContent: 'space-between',
+                flexDirection: wide ? 'row' : 'column',
+                alignItems: wide ? 'center' : 'stretch',
+                justifyContent: wide ? 'flex-start' : 'space-between',
                 gap: 14,
                 opacity: pressed ? 0.7 : 1,
               })}

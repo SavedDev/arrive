@@ -171,11 +171,20 @@ test('settings sections persist', async ({ page }) => {
     'aria-checked',
     'true',
   );
-  // Manual check-ins don't depend on Smart Check-In at all.
+  // Staying in Arrive after a check-in lives under Smart Check-In, not on Settings itself.
   await page.goto('/settings/reminders');
-  await page.getByRole('switch', { name: 'Smart Check-In' }).uncheck();
-  await expect(page.getByText('Active days', { exact: true })).toHaveCount(0);
+  const stay = page.getByRole('switch', { name: 'Stay in Arrive after a check-in' });
+  await expect(stay).not.toBeChecked();
+  await stay.click();
+  await expect(stay).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Stay in Arrive after a check-in' })).toBeChecked();
+  // Settings lists Vacation mode, which is how Smart Check-In pauses now.
   await page.goto('/settings');
+  await expect(page.getByRole('button', { name: /Vacation mode/ })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Stay in Arrive after a check-in' })).toHaveCount(
+    0,
+  );
   await page.screenshot({ path: 'test-results/settings-mobile.png', fullPage: true });
   await page.goto('/');
   await page.screenshot({ path: 'test-results/home-mobile-settings.png', fullPage: true });
@@ -191,40 +200,39 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByText('Add your Home', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Share Arrive' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Add your Home/ }).click();
-  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
-  // With no Home saved, Locations offers it first, prefilled.
+  // Home's place is always called Home: no name to type.
+  await expect(page.getByText('Add Home', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
+  // With no Home saved, Locations offers it first.
   await page.goto('/locations');
   await page.getByRole('button', { name: 'Add Home', exact: true }).click();
-  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
   await page.goto('/location');
   await expect(page.getByLabel('Latitude')).toHaveCount(0);
-  // Remember this place is tucked under Smart Check-In until it's opened (off on the web,
-  // which can't watch places; a new place on a phone starts with it on). The privacy note
-  // shows either way.
-  const remember = page.getByRole('switch', { name: 'Remember this place' });
-  await expect(remember).toHaveCount(0);
+  // Every place is remembered: there's no Smart Check-In section or switch. The privacy note
+  // stays.
+  await expect(page.getByRole('switch', { name: 'Remember this place' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Smart Check-In', exact: true })).toHaveCount(0);
   await expect(page.getByText('Your location is never shared.')).toBeVisible();
-  await page.getByRole('button', { name: 'Smart Check-In', exact: true }).click();
-  await expect(remember).toBeVisible();
-  await expect(page.getByText('Your location is never shared.')).toBeVisible();
-  await expect(remember).not.toBeChecked();
   // Choosing a check-in names the place after it, and Other isn't offered for a place.
   await expect(page.getByRole('button', { name: 'Choose Other', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Choose Work', exact: true }).click();
   await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Work');
+  // Choosing Home takes the name away: Home is always Home.
   await page.getByRole('button', { name: 'Choose Home', exact: true }).click();
-  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home');
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose Gym', exact: true }).click();
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Gym');
   // A name you typed yourself stays.
   await page.getByLabel('Place name', { exact: true }).fill('Mom’s');
   await page.getByRole('button', { name: 'Choose Gym', exact: true }).click();
   await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Mom’s');
   await page.getByRole('button', { name: 'Choose Home', exact: true }).click();
-  await page.getByLabel('Place name', { exact: true }).fill('Home');
   await page.getByRole('button', { name: 'Use my current location', exact: true }).click();
   await expect(page.getByText('Pinned location', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save location', exact: true }).click();
   await page.goto('/locations');
-  await expect(page.getByText('Not remembered', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Not remembered|Remembered/)).toHaveCount(0);
   await expect(page.getByText('Pinned location', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Home', exact: true })).toHaveCount(0);
   // Home added: the banner goes, and Share Arrive is back.
@@ -237,12 +245,14 @@ test('save a place from current location without granting monitoring permission'
   await expect(page.getByRole('button', { name: 'Delete location', exact: true })).toBeVisible();
   const save = page.getByRole('button', { name: 'Save location', exact: true });
   await expect(save).toBeDisabled();
-  await page.getByLabel('Place name', { exact: true }).fill('Home sweet home');
+  // Home's name can't be edited.
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose Gym', exact: true }).click();
   await expect(save).toBeEnabled();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Discard your changes?', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
-  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Home sweet home');
+  await expect(page.getByLabel('Place name', { exact: true })).toHaveValue('Gym');
 });
 test('check-in links send from Home, and the widget guide returns Home', async ({ page }) => {
   await page.goto('/check-in?preset=coffee');
@@ -509,4 +519,88 @@ test('“You’re all set” shows once everything is in place, and can be turne
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem('arrive:banner-ready') || '{}')),
   ).toEqual({ wasReady: true, hidden: true });
+});
+test('Home and Other are built in: fixed names, their own icons, and no delete', async ({
+  page,
+}) => {
+  await page.goto('/preset?id=home');
+  await expect(page.getByText('Edit Home', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Locked check-in' })).toBeVisible();
+  await expect(page.getByText(/Home only appears on your Lock Screen banner/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete check-in' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /favorites/ })).toHaveCount(0);
+  await expect(page.getByText('See more icons')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /icon$/ })).toHaveCount(5);
+  await expect(page.getByText('On your Lock Screen', { exact: true })).toBeVisible();
+  await page.goto('/preset?id=elsewhere');
+  await expect(page.getByText('Edit Other', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete check-in' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /favorites/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /icon$/ })).toHaveCount(5);
+  await expect(page.getByText('On your Lock Screen', { exact: true })).toHaveCount(0);
+});
+test('vacation mode pauses Smart Check-In for the days picked, and there’s no Smart Check-In switch', async ({
+  page,
+}) => {
+  await page.goto('/settings/reminders');
+  await expect(page.getByRole('switch', { name: 'Smart Check-In' })).toHaveCount(0);
+  // Leaving places is always on: described, with no switch.
+  await expect(page.getByRole('switch', { name: 'Leaving places' })).toHaveCount(0);
+  await expect(page.getByText('Leaving places', { exact: true })).toBeVisible();
+  await expect(page.getByText('Active days', { exact: true })).toBeVisible();
+  await page.goto('/settings/vacation');
+  // One switch; how long only once it's on.
+  await expect(page.getByRole('switch', { name: 'Pause notifications' })).toHaveCount(0);
+  await expect(page.getByText('How long', { exact: true })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Vacation mode' }).click();
+  await expect(page.getByRole('switch', { name: 'Vacation mode' })).toBeChecked();
+  // A wheel, 1 to 30 days and "Until I turn it off", starting on a week.
+  await expect(page.getByLabel('How long', { exact: true })).toHaveAttribute(
+    'aria-valuetext',
+    '7 days',
+  );
+  await expect(page.getByText(/^On until /)).toBeVisible();
+  const prefs = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('arrive:preferences') || '{}'));
+  let saved = await prefs();
+  expect(saved.smartCheckIn).toBe(false);
+  expect(saved.pausedUntil - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
+  // Until turned off.
+  await page.getByText('Until I turn it off', { exact: true }).click();
+  await expect(page.getByText('On until you turn it off.', { exact: true })).toBeVisible();
+  expect((await prefs()).pausedUntil).toBe(0);
+  await page.goto('/settings/reminders');
+  await expect(page.getByText(/Paused while vacation mode is on/)).toBeVisible();
+  // Back from vacation: Smart Check-In is on again.
+  await page.goto('/settings/vacation');
+  await page.getByRole('switch', { name: 'Vacation mode' }).click();
+  saved = await prefs();
+  expect(saved.smartCheckIn).toBe(true);
+  expect(saved.vacationMode).toBe(false);
+});
+test('vacation mode ends by itself once its days are up', async ({ page }) => {
+  await page.addInitScript(() => {
+    const prefs = JSON.parse(localStorage.getItem('arrive:preferences') || '{}');
+    if (!prefs.vacationEnded)
+      localStorage.setItem(
+        'arrive:preferences',
+        JSON.stringify({
+          ...prefs,
+          onboardingDone: true,
+          vacationMode: true,
+          pausedUntil: Date.now() - 1000,
+          smartCheckIn: false,
+          vacationEnded: true,
+        }),
+      );
+  });
+  await page.goto('/settings/vacation');
+  await expect(page.getByRole('switch', { name: 'Vacation mode' })).not.toBeChecked();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('arrive:preferences') || '{}'),
+  );
+  expect(saved.vacationMode).toBe(false);
+  expect(saved.smartCheckIn).toBe(true);
 });
