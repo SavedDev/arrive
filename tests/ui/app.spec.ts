@@ -135,7 +135,7 @@ test('create, customize, persist, favorite and delete a shortcut', async ({ page
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Send Courts', exact: true })).toHaveCount(0);
 });
-test('settings sections and banner labels persist', async ({ page }) => {
+test('settings sections persist', async ({ page }) => {
   await page.goto('/settings');
   // Arrive Plus is a setting now, in place of Appearance (which opens from Home), with no banner.
   await expect(page.getByRole('button', { name: 'Arrive Plus', exact: true })).toBeVisible();
@@ -148,7 +148,8 @@ test('settings sections and banner labels persist', async ({ page }) => {
   // Active days: Saturday off, and it stays off.
   await page.getByRole('checkbox', { name: 'Saturday', exact: true }).click();
   await page.goto('/settings/appearance');
-  await page.getByRole('switch', { name: 'Button labels', exact: true }).uncheck();
+  // Labels always show now (they hide on their own when the banner is full).
+  await expect(page.getByRole('switch', { name: 'Button labels', exact: true })).toHaveCount(0);
   // With no number to call, the call button stays off, and tapping it says what's missing.
   const callSwitch = page.getByRole('switch', { name: 'Call button', exact: true });
   await expect(callSwitch).not.toBeChecked();
@@ -170,8 +171,6 @@ test('settings sections and banner labels persist', async ({ page }) => {
     'aria-checked',
     'true',
   );
-  await page.goto('/settings/appearance');
-  await expect(page.getByRole('switch', { name: 'Button labels', exact: true })).not.toBeChecked();
   // Manual check-ins don't depend on Smart Check-In at all.
   await page.goto('/settings/reminders');
   await page.getByRole('switch', { name: 'Smart Check-In' }).uncheck();
@@ -179,7 +178,7 @@ test('settings sections and banner labels persist', async ({ page }) => {
   await page.goto('/settings');
   await page.screenshot({ path: 'test-results/settings-mobile.png', fullPage: true });
   await page.goto('/');
-  await page.screenshot({ path: 'test-results/home-mobile-labels-off.png', fullPage: true });
+  await page.screenshot({ path: 'test-results/home-mobile-settings.png', fullPage: true });
 });
 test('save a place from current location without granting monitoring permission', async ({
   page,

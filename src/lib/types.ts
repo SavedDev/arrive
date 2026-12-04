@@ -125,8 +125,6 @@ export type Preferences = {
   lockScreenStyle: 'soft' | 'glass';
   /** Check-in order shared by the Home preview and the Lock Screen Live Activity. */
   activityPresetOrder: string[];
-  /** Show check-in names with the shortcut icons in the Lock Screen banner. */
-  activityButtonLabels: boolean;
   /** Add a button to the Lock Screen banner that calls the reminder's person. */
   activityCallButton: boolean;
   /**
@@ -187,7 +185,6 @@ export const initialPreferences: Preferences = {
   lockScreenReminder: true,
   lockScreenStyle: 'soft',
   activityPresetOrder: [],
-  activityButtonLabels: true,
   activityCallButton: true,
   activityTextButton: true,
   arrivalNotifications: true,

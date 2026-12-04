@@ -21,6 +21,7 @@ import { quickIcons } from '@/design/icons';
 import { onIconPicked } from '@/lib/icon-picker';
 import type { Accent, IconName, Preset } from '@/lib/types';
 import {
+  CHECK_IN_NAME_MAX,
   errorMessage,
   MAX_ACTIVITY_SHORTCUTS,
   MIN_ACTIVITY_SHORTCUTS,
@@ -162,7 +163,7 @@ export default function PresetEditor() {
         clearButton
         placeholder="e.g. Pickleball"
         value={name}
-        maxLength={40}
+        maxLength={CHECK_IN_NAME_MAX}
         onChangeText={(v) => {
           setName(v);
           if (!edited) setMessage(suggestedMessage(v));

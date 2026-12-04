@@ -277,7 +277,6 @@ export default function SettingsSheet() {
         <ActivityBannerPreview
           presets={activityShortcuts(app.presets, prefs.activityPresetOrder)}
           design={prefs.lockScreenStyle}
-          showLabels={prefs.activityButtonLabels}
           // As on Home: shown before anyone's added, so the copy matches what's under it.
           showCall={prefs.activityCallButton && (!callee || canCall)}
           showText={prefs.activityTextButton && (!callee || canCall)}
@@ -669,23 +668,6 @@ export default function SettingsSheet() {
           />
           {/* Room between the design picker and the switches below it. */}
           <View style={{ height: 14 }} />
-          <Row
-            compact
-            title="Button labels"
-            subtitle="Names underneath the banner icons"
-            right={
-              <Toggle
-                label="Button labels"
-                value={prefs.activityButtonLabels}
-                onChange={(activityButtonLabels) =>
-                  run(async () => {
-                    await app.updatePrefs({ activityButtonLabels });
-                    await reconcileReminder();
-                  })
-                }
-              />
-            }
-          />
           <Row
             compact
             title="Call button"

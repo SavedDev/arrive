@@ -187,7 +187,6 @@ const PANEL = {
 export function ActivityBannerPreview({
   presets,
   design,
-  showLabels,
   showCall = false,
   showText = false,
   toBottom = false,
@@ -198,7 +197,6 @@ export function ActivityBannerPreview({
 }: {
   presets: Preset[];
   design: Preferences['lockScreenStyle'];
-  showLabels: boolean;
   /** The call button beside the banner's title, as in Appearance → Call button. */
   showCall?: boolean;
   /** The message button beside it, as in Appearance → Message button. */
@@ -429,7 +427,7 @@ export function ActivityBannerPreview({
               slotWidth={slotWidth}
               gap={gap}
               glass={glass}
-              labels={showLabels}
+              labels
               active={active}
               activeId={activeId}
               target={target}

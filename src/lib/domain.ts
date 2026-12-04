@@ -16,6 +16,30 @@ export const sortedPresets = (p: Preset[]) =>
   );
 export const MIN_ACTIVITY_SHORTCUTS = 2;
 export const MAX_ACTIVITY_SHORTCUTS = 4;
+/** The most tiles on the Lock Screen banner, Homebound included. At this many, no labels. */
+export const MAX_BANNER_TILES = 5;
+/** A check-in's name, as typed: short enough to read as a label under its icon. */
+export const CHECK_IN_NAME_MAX = 12;
+/**
+ * The check-ins on the banner: your favourites, with the place you've arrived at first and
+ * highlighted. Every favourite stays beside it (it used to keep only as many as there were
+ * favourites, so one went missing), up to five tiles with Homebound counted.
+ */
+export function bannerChoices<T extends { id: string }>(
+  favorites: T[],
+  arrived: T | undefined,
+  coming: boolean,
+) {
+  const all = arrived ? [arrived, ...favorites.filter((p) => p.id !== arrived.id)] : favorites;
+  return all.slice(0, MAX_BANNER_TILES - (coming ? 1 : 0));
+}
+/** The label under a banner icon. Names from before the limit are cut short to fit. */
+export const bannerLabel = (name: string) => {
+  const trimmed = name.trim();
+  return trimmed.length > CHECK_IN_NAME_MAX
+    ? `${trimmed.slice(0, CHECK_IN_NAME_MAX - 1).trimEnd()}…`
+    : trimmed;
+};
 export function activityPresets(presets: Preset[], order: string[]) {
   const available = new Map(sortedPresets(presets).map((preset) => [preset.id, preset]));
   const ordered = order.flatMap((id) => {

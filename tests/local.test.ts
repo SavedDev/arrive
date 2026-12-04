@@ -569,3 +569,27 @@ test('confirmations use just the first name', async () => {
   assert.equal(firstName('  Mom  '), 'Mom');
   assert.equal(firstName('Mary Ann Smith'), 'Mary');
 });
+test('the banner keeps every favourite beside the highlighted Home, five tiles at most', async () => {
+  const { bannerChoices, bannerLabel } = await import('../src/lib/domain');
+  const p = (id: string) => ({ id });
+  const home = p('home');
+  // Three favourites and Home highlighted: all four show (it used to drop one).
+  assert.deepEqual(
+    bannerChoices([p('work'), p('gym'), p('coffee')], home, false).map((x) => x.id),
+    ['home', 'work', 'gym', 'coffee'],
+  );
+  // Four favourites and Home: five tiles.
+  assert.equal(bannerChoices([p('a'), p('b'), p('c'), p('d')], home, false).length, 5);
+  // Home already a favourite: it moves to the front, not twice.
+  assert.deepEqual(
+    bannerChoices([p('work'), home], home, false).map((x) => x.id),
+    ['home', 'work'],
+  );
+  // Homebound takes one of the five.
+  assert.equal(bannerChoices([p('a'), p('b'), p('c'), p('d')], home, true).length, 4);
+  // Long names are cut short under the icon.
+  assert.equal(bannerLabel('Pickleball'), 'Pickleball');
+  assert.equal(bannerLabel('Grandma and Grandpa'), 'Grandma and…');
+  assert.equal(bannerLabel('Grandma and Grandpa').length, 12);
+  assert.equal(bannerLabel('Coffee shops'), 'Coffee shops');
+});

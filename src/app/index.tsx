@@ -311,7 +311,6 @@ export default function Home() {
           toBottom
           presets={bannerPresets}
           design={prefs.lockScreenStyle}
-          showLabels={prefs.activityButtonLabels}
           // Shown before anyone's added too, so you can see what the banner offers. Only a
           // person whose number can't be called or texted hides them.
           showCall={prefs.activityCallButton && (!defaultPerson || !!telUrl(defaultPerson.phone))}

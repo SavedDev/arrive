@@ -16,7 +16,14 @@ import {
   type ReminderSource,
   bannerCoversArrival,
 } from './reminder';
-import { HOME_PRESET_ID, OTHER_PRESET_ID, activityShortcuts, errorMessage } from './domain';
+import {
+  HOME_PRESET_ID,
+  OTHER_PRESET_ID,
+  activityShortcuts,
+  bannerChoices,
+  bannerLabel,
+  errorMessage,
+} from './domain';
 import { hasAccessCached } from './access';
 import { cancelDepartureCheckIn, requestDepartureCheckIn } from './smart-reminders';
 import { smsUrl, telUrl } from './send-request';
@@ -126,19 +133,11 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
   const arrived = r.highlightPresetId
     ? presets.find((preset) => preset.id === r.highlightPresetId)
     : undefined;
-  const shown = checkedIn
-    ? []
-    : arrived
-      ? [arrived, ...favorites.filter((preset) => preset.id !== arrived.id)].slice(
-          0,
-          Math.max(favorites.length, 1),
-        )
-      : favorites;
+  const shown = checkedIn ? [] : bannerChoices(favorites, arrived, coming);
   return {
     phase:
       r.phase === 'checkingIn' ? 'checkingIn' : r.phase === 'completed' ? 'completed' : 'active',
     design: p.lockScreenStyle === 'glass' ? 'glass' : 'soft',
-    showButtonLabels: p.activityButtonLabels !== false,
     title:
       r.phase === 'completed'
         ? 'Check-in sent ✓'
@@ -182,7 +181,7 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
       : {}),
     places: shown.map((preset) => ({
       id: preset.id,
-      label: preset.name,
+      label: bannerLabel(preset.name),
       iconAsset: widgetIconAsset(preset.icon),
       symbol: sfSymbols[preset.icon] ?? 'mappin',
       // Each one opens Messages with that check-in's words and person.

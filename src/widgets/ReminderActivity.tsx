@@ -39,7 +39,6 @@ export type ReminderActivityProps = {
   /** "soft" is a light card; "glass" is dark and see-through. Both use rounded tiles. */
   design: 'soft' | 'glass';
   /** Whether shortcut names appear below their icons. */
-  showButtonLabels: boolean;
   /** The line under "arrive.". */
   title: string;
   /** Opens Messages with the default check-in. Shown when there are no places. */
@@ -340,7 +339,8 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       </HStack>
     );
   const choices = (light: boolean, compact = false) => {
-    const showLabels = props.showButtonLabels && places.length < 5;
+    // Names under the icons, unless five tiles (Homebound counted) leave no room for them.
+    const showLabels = places.length + (coming ? 1 : 0) < 5;
     return (
       <HStack spacing={light ? 7 : 5} modifiers={[frame({ height: compact ? 58 : 68 })]}>
         {coming && (
