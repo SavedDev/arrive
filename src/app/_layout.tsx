@@ -17,6 +17,7 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { AppProvider, useApp } from '@/state/app';
 import { Notice } from '@/components/ui';
 import { Runtime } from '@/components/runtime';
+import { BannerReadyModal } from '@/components/banner-ready';
 // Configuration screens slide up as sheets. iOS animates modals natively;
 // Android needs the slide set explicitly.
 const SHEETS = [
@@ -99,6 +100,8 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
             <Stack.Screen name="check-in" options={{ animation: 'none' }} />
           </Stack>
           <Runtime />
+          {/* "You're all set": over any screen, once everything the banner needs is in place. */}
+          <BannerReadyModal />
         </>
       )}
     </View>

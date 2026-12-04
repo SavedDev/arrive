@@ -1,5 +1,6 @@
 import { Txt } from '@/components/ui';
 import { syncGeofences } from '@/lib/location';
+import { usePretendAlwaysLocation } from '@/lib/dev-location';
 import { useApp } from '@/state/app';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
@@ -28,7 +29,15 @@ export function useAlwaysLocationOff() {
     });
     return () => sub.remove();
   }, [refresh]);
-  return { off: Platform.OS !== 'web' && prefs.smartCheckIn && always === false, refresh };
+  // Local development can act as if it's on (Developer tests).
+  const [pretend] = usePretendAlwaysLocation();
+  const granted = Platform.OS === 'web' || pretend ? true : always;
+  return {
+    off: prefs.smartCheckIn && granted === false,
+    /** Always location: true or false once known, null until then. The web preview has it. */
+    granted,
+    refresh,
+  };
 }
 
 /** Shown only while useAlwaysLocationOff() says so; Home decides. */

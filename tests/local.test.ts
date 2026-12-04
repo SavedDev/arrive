@@ -563,6 +563,26 @@ test('Home asks to be added only while Smart Check-In is on and there is no Home
     new Date(2026, 11, 6, 18).getTime(),
   ]);
 });
+test('the "all set" modal waits for a person, a watched Home, Always location and Plus', async () => {
+  const { bannerReady } = await import('../src/lib/smart-checkin');
+  const all = {
+    prefs: { onboardingDone: true, smartCheckIn: true, departureReminders: true },
+    places: [{ presetId: 'home', enabled: true }],
+    people: [{}],
+    alwaysLocation: true,
+    plus: true,
+  };
+  assert.equal(bannerReady(all), true);
+  assert.equal(bannerReady({ ...all, people: [] }), false);
+  assert.equal(bannerReady({ ...all, places: [] }), false);
+  assert.equal(bannerReady({ ...all, places: [{ presetId: 'work', enabled: true }] }), false);
+  assert.equal(bannerReady({ ...all, places: [{ presetId: 'home', enabled: false }] }), false);
+  assert.equal(bannerReady({ ...all, alwaysLocation: false }), false);
+  assert.equal(bannerReady({ ...all, plus: false }), false);
+  assert.equal(bannerReady({ ...all, prefs: { ...all.prefs, smartCheckIn: false } }), false);
+  assert.equal(bannerReady({ ...all, prefs: { ...all.prefs, departureReminders: false } }), false);
+  assert.equal(bannerReady({ ...all, prefs: { ...all.prefs, onboardingDone: false } }), false);
+});
 test('confirmations use just the first name', async () => {
   const { firstName } = await import('../src/lib/domain');
   assert.equal(firstName('Sarah Lee'), 'Sarah');

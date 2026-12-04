@@ -484,3 +484,29 @@ test('Notifications (once Permissions) has a switch for each kind, and they stay
   await expect(page.getByRole('switch', { name: 'When you arrive' })).not.toBeChecked();
   await expect(page.getByRole('switch', { name: 'When you leave' })).toBeChecked();
 });
+test('“You’re all set” shows once everything is in place, and can be turned off', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'arrive:people',
+      JSON.stringify([{ id: 'a', name: 'Sarah Lee', phone: '+15555550100' }]),
+    );
+    const home = { id: 'h', name: 'Home', latitude: 40.7, longitude: -74, radius: 150 };
+    localStorage.setItem(
+      'arrive:places',
+      JSON.stringify([
+        { ...home, presetId: 'home', recipientId: '', enabled: true, departureReminder: true },
+      ]),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByText('You’re all set!')).toBeVisible();
+  await expect(page.getByText(/will appear on your Lock Screen/)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Don’t show this again' }).click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.getByText('You’re all set!')).toBeHidden();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('arrive:banner-ready') || '{}')),
+  ).toEqual({ wasReady: true, hidden: true });
+});

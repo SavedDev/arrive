@@ -15,6 +15,8 @@ import {
   goBack,
 } from '@/components/ui';
 import { hasAccessCached } from '@/lib/access';
+import { usePretendAlwaysLocation } from '@/lib/dev-location';
+import { previewBannerReady } from '@/components/banner-ready';
 import { activityShortcuts, errorMessage } from '@/lib/domain';
 import { simulatePlaceEvent, testDepartureReminder } from '@/lib/location';
 import { cancelReminders, enableNotifications } from '@/lib/notifications';
@@ -165,6 +167,7 @@ export default function SettingsSheet() {
     [note, setNote] = useState(''),
     [confirmClear, setConfirmClear] = useState(false),
     [busy, setBusy] = useState(false);
+  const [pretendAlways, setPretendAlways] = usePretendAlwaysLocation();
   const [smartStatus, setSmartStatus] = useState<SmartStatus | null>(null);
   // The phone's notification permission, shown (and asked for) in Notifications.
   const [allowed, setAllowed] = useState<'granted' | 'denied' | 'undetermined'>('undetermined');
@@ -468,6 +471,17 @@ export default function SettingsSheet() {
           <Txt weight="medium" style={{ fontSize: 13, marginTop: 14, marginBottom: 9 }}>
             Developer tests
           </Txt>
+          <Row
+            title="Act as if Always location is on"
+            subtitle="Hides “Always location is off” and counts it as on. Your phone’s setting doesn’t change."
+            right={
+              <Toggle
+                label="Act as if Always location is on"
+                value={pretendAlways}
+                onChange={setPretendAlways}
+              />
+            }
+          />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {(
               [
@@ -522,6 +536,11 @@ export default function SettingsSheet() {
                 ],
                 ['Open from Live Activity', async () => router.push('/check-in?from=reminder'), ''],
                 ['Paywall with trial', async () => router.push('/paywall?preview=trial'), ''],
+                [
+                  'Show “You’re all set”',
+                  async () => previewBannerReady(),
+                  'Opened, and “Don’t show this again” is cleared.',
+                ],
               ] as const
             ).map(([label, fn, done]) => (
               <Chip

@@ -92,3 +92,28 @@ export function addHomeTimes(from: number) {
   };
   return [at(1), at(4)];
 }
+
+// ---- Ready for the Lock Screen banner -------------------------------------------------------
+
+/** A Home Smart Check-In watches: saved, and turned on. */
+export const homeOn = (places: Pick<Place, 'presetId' | 'enabled'>[]) =>
+  places.some((p) => p.presetId === HOME_PRESET_ID && p.enabled);
+
+/**
+ * Everything the "you left Home" banner needs: Smart Check-In and its leaving trigger on, a
+ * person to check in with, a Home it watches, Always location, and Arrive Plus.
+ */
+export const bannerReady = (s: {
+  prefs: Pick<Preferences, 'onboardingDone' | 'smartCheckIn' | 'departureReminders'>;
+  places: Pick<Place, 'presetId' | 'enabled'>[];
+  people: unknown[];
+  alwaysLocation: boolean;
+  plus: boolean;
+}) =>
+  s.prefs.onboardingDone &&
+  s.prefs.smartCheckIn &&
+  s.prefs.departureReminders &&
+  s.plus &&
+  s.alwaysLocation &&
+  s.people.length > 0 &&
+  homeOn(s.places);

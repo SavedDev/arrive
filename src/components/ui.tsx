@@ -31,7 +31,6 @@ import {
   TextInput,
   useWindowDimensions,
   View,
-  type DimensionValue,
   type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
@@ -46,15 +45,19 @@ import {
 } from 'react-native-keyboard-controller';
 import Animated, {
   Easing,
-  SlideInUp,
-  SlideOutUp,
+  SlideInLeft,
+  SlideOutLeft,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { FullWindowOverlay } from 'react-native-screens';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  initialWindowMetrics,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { shareSheetTapped, useSharing } from '@/lib/share';
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export function Txt({
@@ -242,9 +245,13 @@ export function Screen({
       text={message.text}
       tone={message.error ? 'warning' : message.neutral ? 'neutral' : 'success'}
       duration={message.error ? 6000 : 3000}
-      top={Platform.OS === 'ios' ? insets.top + 12 : messageTop}
-      // On a sheet, 65% wide and centred, so it never covers the sheet's close button.
-      side={modal ? '17.5%' : 20}
+      // On iOS, measured from the top of the phone's screen, never from the sheet it came from:
+      // inside a sheet, this screen's own inset can differ from the screen's.
+      top={
+        Platform.OS === 'ios'
+          ? Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0) + 12
+          : messageTop
+      }
       onHide={message.onHide}
     />
   );
@@ -1297,7 +1304,6 @@ export function Empty({
     </View>
   );
 }
-/** A confirmation that slides down from the top of the screen, then hides itself. */
 /**
  * A screen's message banner. On iOS it's drawn above everything, sheets included, so it always
  * drops in at the top of the screen, never on top of a sheet; taps outside it pass through. It
@@ -1308,7 +1314,6 @@ function TopBanner(props: {
   tone: 'success' | 'warning' | 'neutral';
   duration: number;
   top: number;
-  side?: DimensionValue;
   onHide: () => void;
 }) {
   const [mounted, setMounted] = React.useState(!!props.text);
@@ -1329,7 +1334,6 @@ export function Toast({
   tone = 'success',
   dismissable = false,
   top = 12,
-  side = 20,
   enterDuration = 260,
 }: {
   text: string;
@@ -1338,8 +1342,6 @@ export function Toast({
   tone?: 'success' | 'warning' | 'neutral';
   dismissable?: boolean;
   top?: number;
-  /** Space on the left and on the right. */
-  side?: DimensionValue;
   enterDuration?: number;
 }) {
   // The timer restarts only for new text, not each time the screen passes a fresh onHide.
@@ -1354,15 +1356,16 @@ export function Toast({
   return (
     <Animated.View
       key={text}
-      entering={SlideInUp.duration(enterDuration)}
-      exiting={SlideOutUp.duration(220)}
+      // Slides in from the left and back out the same way.
+      entering={SlideInLeft.duration(enterDuration)}
+      exiting={SlideOutLeft.duration(220)}
       accessibilityLiveRegion="polite"
       style={{
         position: 'absolute',
         top,
-        left: side,
-        right: side,
-        alignSelf: 'center',
+        // On the left, about 80% wide: a sheet's close button at the top right stays in view.
+        left: 16,
+        width: '78%',
         maxWidth: 500,
         flexDirection: 'row',
         alignItems: 'center',

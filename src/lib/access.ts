@@ -37,8 +37,12 @@ async function save(info: CustomerInfo) {
   return cache.active;
 }
 
-/** The web build is a local preview with no store, so it isn't gated. */
-const ungated = Platform.OS === 'web';
+/**
+ * Not gated: the web build (a local preview with no store) and local development builds
+ * (`npx expo start`), so testing never stops at the paywall. Release builds (TestFlight, the
+ * App Store) are always gated. The paywall itself still opens from Developer tests.
+ */
+const ungated = Platform.OS === 'web' || __DEV__;
 
 /** Asks the store, falling back to the cached answer when it can't be reached. */
 export async function refreshAccess(): Promise<boolean> {
