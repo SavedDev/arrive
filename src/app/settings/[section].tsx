@@ -299,6 +299,7 @@ export default function SettingsSheet() {
         <ActivityBannerPreview
           presets={activityShortcuts(app.presets, prefs.activityPresetOrder)}
           design={prefs.lockScreenStyle}
+          mini={prefs.lockScreenMini}
           // As on Home: shown before anyone's added, so the copy matches what's under it.
           showCall={prefs.activityCallButton && (!callee || canCall)}
           showText={prefs.activityTextButton && (!callee || canCall)}
@@ -436,8 +437,21 @@ export default function SettingsSheet() {
             label="“Homebound” message"
             value={prefs.comingMessage}
             fallback={initialPreferences.comingMessage}
-            note="Sent from your Lock Screen when you're heading home. It shows only when you've saved Home and aren't there. Your Home check-in is for when you get there."
+            note="Sent from your Lock Screen when you're heading home. It shows only when you've saved Home and aren't there."
             onSave={(comingMessage) => run(() => app.updatePrefs({ comingMessage }))}
+          />
+          <Row
+            title="Keep the banner after Homebound"
+            subtitle="Shows your check-ins after you send Homebound. Either way, Home shows when you get there."
+            right={
+              <Toggle
+                label="Keep the banner after Homebound"
+                value={prefs.keepBannerAfterHomebound}
+                onChange={(keepBannerAfterHomebound) =>
+                  run(() => app.updatePrefs({ keepBannerAfterHomebound }))
+                }
+              />
+            }
           />
           {/* What happens once a check-in is sent: on to Messages, or stay here. */}
           <Row
@@ -742,6 +756,24 @@ export default function SettingsSheet() {
           />
           {/* Room between the design picker and the switches below it. */}
           <View style={{ height: 14 }} />
+          <Row
+            compact
+            title="Mini banner"
+            subtitle="Smaller buttons and no labels, to take up less of your Lock Screen"
+            right={
+              <Toggle
+                label="Mini banner"
+                value={prefs.lockScreenMini}
+                onChange={(lockScreenMini) =>
+                  run(async () => {
+                    await app.updatePrefs({ lockScreenMini });
+                    // Redraws a banner that's already showing.
+                    await reconcileReminder();
+                  })
+                }
+              />
+            }
+          />
           <Row
             compact
             title="Call button"

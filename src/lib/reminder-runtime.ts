@@ -15,6 +15,7 @@ import {
   type ReminderEvent,
   type ReminderSource,
   bannerCoversArrival,
+  arrivedHome,
 } from './reminder';
 import {
   HOME_PRESET_ID,
@@ -25,7 +26,11 @@ import {
   errorMessage,
 } from './domain';
 import { hasAccessCached } from './access';
-import { cancelDepartureCheckIn, requestDepartureCheckIn } from './smart-reminders';
+import {
+  cancelDepartureCheckIn,
+  requestDepartureCheckIn,
+  startHomeArrival,
+} from './smart-reminders';
 import { smsUrl, telUrl } from './send-request';
 import { widgetIconAsset } from './widget-icons';
 import { sfSymbols } from './sf-symbols';
@@ -126,18 +131,25 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
   const texted = p.activityTextButton ? recipient : undefined;
   // Favorites choose the 2–4 shortcuts; the draggable Home preview controls their order.
   const checkedIn = r.source === 'checkedIn';
-  const coming = !checkedIn && !!r.coming && r.phase !== 'completed';
+  // Got home with the banner up: just Home ("I got home"), nothing else.
+  const home = arrivedHome(r);
+  const coming = !checkedIn && !home && !!r.coming && r.phase !== 'completed';
   const favorites = activityShortcuts(presets, p.activityPresetOrder);
   // Arrived at a saved place while traveling: its check-in goes first, highlighted, and the
   // others stay (it may not be where you're stopping).
   const arrived = r.highlightPresetId
     ? presets.find((preset) => preset.id === r.highlightPresetId)
     : undefined;
-  const shown = checkedIn ? [] : bannerChoices(favorites, arrived, coming);
+  const shown = checkedIn
+    ? []
+    : home && arrived
+      ? [arrived]
+      : bannerChoices(favorites, arrived, coming);
   return {
     phase:
       r.phase === 'checkingIn' ? 'checkingIn' : r.phase === 'completed' ? 'completed' : 'active',
     design: p.lockScreenStyle === 'glass' ? 'glass' : 'soft',
+    mini: p.lockScreenMini,
     title:
       r.phase === 'completed'
         ? 'Check-in sent ✓'
@@ -187,13 +199,25 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
       // Each one opens Messages with that check-in's words and person.
       url: `${QUICK_CHECK_IN_URL}&preset=${encodeURIComponent(preset.id)}`,
       ...(accents[preset.color] ?? accents.mint),
-      ...(preset.id === arrived?.id ? { highlight: true } : {}),
+      // Highlighted where you've arrived, but not Home on its own: it's the only one.
+      ...(preset.id === arrived?.id && !home ? { highlight: true } : {}),
     })),
   };
 }
 // What Arrive last sent to the Live Activity, so an unchanged redraw can be skipped.
 // Stored, because a Lock Screen tap can launch Arrive fresh in the background.
 const PUSHED_KEY = 'reminder-activity-pushed';
+/** When Homebound was sent: getting home within HEADING_HOME_FOR brings "Made it home?". */
+const HEADING_HOME_KEY = 'heading-home';
+const HEADING_HOME_FOR = 4 * 60 * 60 * 1000;
+/** When Arrive asked the service for "Made it home?", so it can tell that banner when it comes. */
+const HOME_PUSH_KEY = 'home-push-requested';
+const HOME_PUSH_ADOPT_MS = 30 * 60 * 1000;
+/** Arrive just asked the service for "Made it home?": that's the reminder, not a notification. */
+export async function homeBannerRequested(now = Date.now()) {
+  const at = await read<number>(HOME_PUSH_KEY, 0);
+  return !!at && now - at < 10 * 60 * 1000;
+}
 /** Starts the Live Activity, or reuses the one already showing. Returns its id, or null. */
 /** Why the last Live Activity couldn't start or update, for the developer tests to show. */
 let activityProblem = '';
@@ -427,10 +451,18 @@ async function reconcileReminderNow() {
     if (pushed && id && !(await read<string[]>(DISMISSED_KEY, [])).includes(id)) {
       const partner = (await read<Person[]>('people', [])).find((x) => x.smartPaired);
       const now = Date.now();
+      // The one Arrive asked for on getting home: it stays just Home.
+      const home = now - (await read<number>(HOME_PUSH_KEY, 0)) < HOME_PUSH_ADOPT_MS;
+      if (home) await write(HOME_PUSH_KEY, 0);
       current = await save(
         transition(
           createReminder(
-            { id, source: 'smart', recipientId: partner?.id || p.defaultRecipient },
+            {
+              id,
+              source: 'smart',
+              recipientId: partner?.id || p.defaultRecipient,
+              ...(home ? { highlightPresetId: HOME_PRESET_ID, arrived: true } : {}),
+            },
             now,
           ),
           { type: 'activate', activityId: pushed.getId() },
@@ -528,8 +560,9 @@ async function withdrawPending() {
  * - an arrival ("Made it to work") → "Checked in at Work", with Leaving and Homebound;
  * - Home → none: you're home, so the banner shows "Check-in sent" and goes;
  * - Leaving → your check-ins, ready for when you get there;
- * - Homebound → the same, with Home first and highlighted.
- * It stays until the next check-in, ✕, or it expires. Without Smart Check-In or Live
+ * - Homebound → none, unless "Keep the banner after Homebound" keeps your check-ins up. Either
+ *   way, getting home brings just Home (see highlightArrivalNow).
+ * It stays until the next check-in, or it expires. Without Smart Check-In or Live
  * Activities, the reminder simply completes, as before.
  */
 async function afterCheckInNow(
@@ -542,6 +575,24 @@ async function afterCheckInNow(
   if (!liveActivitiesAvailable || !p.smartCheckIn || !(await hasAccessCached())) {
     const r = await apply({ type: 'complete' });
     await endActivities(r?.phase === 'completed' ? r : undefined);
+    return;
+  }
+  // Heading home: remembered, so getting there brings "Made it home?" even with no banner up.
+  // Home itself means you're there.
+  if (sent.kind === 'homebound') await write(HEADING_HOME_KEY, now);
+  if (sent.kind === 'arrival' && sent.presetId === HOME_PRESET_ID) await write(HEADING_HOME_KEY, 0);
+  // Homebound, with the banner not kept: it goes until you get home.
+  if (sent.kind === 'homebound' && !p.keepBannerAfterHomebound) {
+    const done = transition(
+      createReminder(
+        { id: `travel-${now}`, source: 'travel', recipientId: p.defaultRecipient },
+        now,
+      ),
+      { type: 'complete' },
+      now,
+    );
+    await save(done);
+    await endActivities(done);
     return;
   }
   // Home: the day's done. Recorded as a finished check-in, so getting home a moment later
@@ -579,14 +630,11 @@ async function afterCheckInNow(
           },
           now,
         )
-      : {
-          ...createReminder(
-            { id: `travel-${now}`, source: 'travel', recipientId: p.defaultRecipient },
-            now,
-          ),
-          // Heading home: Home's check-in is first and lit up from the start.
-          ...(sent.kind === 'homebound' ? { highlightPresetId: HOME_PRESET_ID } : {}),
-        };
+      : // Leaving, or Homebound with the banner kept: your usual check-ins.
+        createReminder(
+          { id: `travel-${now}`, source: 'travel', recipientId: p.defaultRecipient },
+          now,
+        );
   // Reuses the banner already showing (one Arrive banner at a time), or starts it.
   const activityId = await showActivity(next);
   await save(
@@ -604,9 +652,29 @@ async function afterCheckInNow(
  */
 async function highlightArrivalNow(presetId: string) {
   const current = await readReminder();
-  if (!isOnLockScreen(current) || current.source === 'checkedIn') return;
-  if (current.highlightPresetId === presetId) return;
-  const next: Reminder = { ...current, highlightPresetId: presetId, updatedAt: Date.now() };
+  const showing = isOnLockScreen(current) && current.source !== 'checkedIn';
+  // Got home after Homebound with no banner up (not kept, or dismissed): Arrive can't start one
+  // from the background, so the service starts "Made it home?" with just Home.
+  if (presetId === HOME_PRESET_ID) {
+    const heading = await read<number>(HEADING_HOME_KEY, 0);
+    if (heading) await write(HEADING_HOME_KEY, 0);
+    if (!showing && heading && Date.now() - heading < HEADING_HOME_FOR) {
+      const p = await prefs();
+      if (liveActivitiesAvailable && p.smartCheckIn && (await hasAccessCached())) {
+        await write(HOME_PUSH_KEY, Date.now());
+        await startHomeArrival().catch(() => write(HOME_PUSH_KEY, 0));
+      }
+      return;
+    }
+  }
+  if (!showing) return;
+  if (current.highlightPresetId === presetId && current.arrived) return;
+  const next: Reminder = {
+    ...current,
+    highlightPresetId: presetId,
+    arrived: true,
+    updatedAt: Date.now(),
+  };
   await save(next);
   await showActivity(next);
 }

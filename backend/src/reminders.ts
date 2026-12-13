@@ -144,7 +144,30 @@ async function separation(message: Message<ReminderMessage>, env: Env) {
   message.ack();
 }
 
+/**
+ * Got home after Homebound: "Made it home?" right away, on an active day. Not held back by a
+ * recent Smart Check-In: the Homebound one just before is why this one's wanted.
+ */
+async function home(message: Message<ReminderMessage>, env: Env) {
+  const target = message.body.deviceId
+    ? await env.DB.prepare(`SELECT ${TARGET} FROM devices d WHERE d.id=?`)
+        .bind(message.body.deviceId)
+        .first<Target>()
+    : null;
+  if (!target || !activeOn(target.activeDays, target.timeZone, Date.now())) return message.ack();
+  try {
+    await deliverReminder(env, target, message.body.sessionId, 'home');
+  } catch (error) {
+    if ((error as { retryable?: boolean }).retryable) return message.retry({ delaySeconds: 30 });
+  }
+  message.ack();
+}
+
 export async function consumeReminders(batch: MessageBatch<ReminderMessage>, env: Env) {
   for (const message of batch.messages)
-    await (message.body.kind === 'departure' ? departure(message, env) : separation(message, env));
+    await (message.body.kind === 'departure'
+      ? departure(message, env)
+      : message.body.kind === 'home'
+        ? home(message, env)
+        : separation(message, env));
 }

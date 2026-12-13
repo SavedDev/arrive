@@ -121,6 +121,9 @@ export const requestDepartureCheckIn = (
     // "coming" only asks for the Coming shortcut; it says nothing about where.
     body: JSON.stringify({ eventId, delayMinutes, ...(coming ? { context: 'coming' } : {}) }),
   });
+/** Got home after Homebound, with no banner up: the service starts "Made it home?" now. */
+export const startHomeArrival = () =>
+  api<{ started: boolean }>('/v1/checkin/home', { method: 'POST' });
 /** Came back, or already checked in: cancels any departure Smart Check-In still waiting. */
 export const cancelDepartureCheckIn = () =>
   api<{ ok: boolean }>('/v1/checkin/departure', { method: 'DELETE' });

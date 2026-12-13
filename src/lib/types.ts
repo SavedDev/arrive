@@ -132,6 +132,8 @@ export type Preferences = {
   lockScreenReminder: boolean;
   /** How the Lock Screen reminder looks: a light card, or dark glass. */
   lockScreenStyle: 'soft' | 'glass';
+  /** The mini banner: one compact row, no labels and no "Check in with" line. */
+  lockScreenMini: boolean;
   /** Check-in order shared by the Home preview and the Lock Screen Live Activity. */
   activityPresetOrder: string[];
   /** Add a button to the Lock Screen banner that calls the reminder's person. */
@@ -147,6 +149,11 @@ export type Preferences = {
   bannerFallbackNotifications: boolean;
   /** When vacation mode ends by itself (ms since 1970). 0: when it's turned off. */
   pausedUntil: number;
+  /**
+   * After Homebound, keep the banner up with your check-ins. Off: it goes, and comes back with
+   * just Home when you get there.
+   */
+  keepBannerAfterHomebound: boolean;
   /** After a check-in, stay in Arrive (with a confirmation) instead of opening Messages. */
   stayInArriveAfterCheckIn: boolean;
   /**
@@ -203,6 +210,7 @@ export const initialPreferences: Preferences = {
   smartReminders: false,
   lockScreenReminder: true,
   lockScreenStyle: 'soft',
+  lockScreenMini: false,
   activityPresetOrder: [],
   activityCallButton: true,
   activityTextButton: true,
@@ -210,6 +218,7 @@ export const initialPreferences: Preferences = {
   bannerFallbackNotifications: true,
   pausedUntil: 0,
   stayInArriveAfterCheckIn: false,
+  keepBannerAfterHomebound: false,
   vacationMode: false,
   vacationDays: 7,
   onboardingDone: false,

@@ -10,14 +10,15 @@ import { Avatar, IconButton, PresetGrid, Screen, Section, styles, Txt } from '@/
 import { comingPreset, leavingPreset, useSendCheckIn } from '@/components/use-send-check-in';
 import { Wordmark } from '@/components/wordmark';
 import { useAccess } from '@/lib/access';
-import { activityPresets, activityShortcuts } from '@/lib/domain';
+import { activityPresets, activityShortcuts, HOME_PRESET_ID } from '@/lib/domain';
+import { accents } from '@/design/theme';
 import { hideSplash } from '@/lib/launch-splash';
 import { onSendRequest, smsUrl, telUrl } from '@/lib/send-request';
 import { homeMissing } from '@/lib/smart-checkin';
 import { useApp } from '@/state/app';
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { ChevronRight, MapPin, Plus, Settings2 } from 'lucide-react-native';
+import { ChevronRight, House, MapPin, Plus, Settings2 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
@@ -270,15 +271,30 @@ export default function Home() {
       </Pressable>
       <Section
         title="My check-ins"
-        hint="Hold to edit"
         right={
-          <IconButton
-            icon={Plus}
-            label="Add a check-in"
-            color={colors.green}
-            onPress={() => router.push('/preset')}
-            style={{ backgroundColor: colors.softGreen, width: 40, height: 40 }}
-          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {/* Home isn't a check-in to tap here: it shows on the Lock Screen when you get
+                home. This is where you set it up. */}
+            <IconButton
+              icon={House}
+              label="Edit Home check-in"
+              // Home's own grey, so it reads as Home, not another "add".
+              color={isDark ? accents.stone.bg : accents.stone.ink}
+              onPress={() => router.push({ pathname: '/preset', params: { id: HOME_PRESET_ID } })}
+              style={{
+                backgroundColor: isDark ? accents.stone.dark : accents.stone.bg,
+                width: 40,
+                height: 40,
+              }}
+            />
+            <IconButton
+              icon={Plus}
+              label="Add a check-in"
+              color={colors.green}
+              onPress={() => router.push('/preset')}
+              style={{ backgroundColor: colors.softGreen, width: 40, height: 40 }}
+            />
+          </View>
         }
       />
       <PresetGrid
@@ -286,11 +302,10 @@ export default function Home() {
         paged
         bleed={25}
         onAdd={() => router.push('/preset')}
-        presets={presets}
-        actionLabel="Send"
-        disabled={checkIn.busy}
-        onSelect={(p) => void checkIn.send(p)}
-        onLongPress={(p) => {
+        presets={presets.filter((p) => p.id !== HOME_PRESET_ID)}
+        // Check-ins are sent from the Lock Screen banner; here they're set up. A tap edits.
+        actionLabel="Edit"
+        onSelect={(p) => {
           void Haptics.selectionAsync().catch(() => {});
           edit(p.id);
         }}
@@ -311,6 +326,7 @@ export default function Home() {
           toBottom
           presets={bannerPresets}
           design={prefs.lockScreenStyle}
+          mini={prefs.lockScreenMini}
           // Shown before anyone's added too, so you can see what the banner offers. Only a
           // person whose number can't be called or texted hides them.
           showCall={prefs.activityCallButton && (!defaultPerson || !!telUrl(defaultPerson.phone))}

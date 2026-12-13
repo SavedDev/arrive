@@ -3,7 +3,7 @@ import { accents } from '@/design/theme';
 import { NAME_BLANK } from '@/lib/reminder-runtime';
 import type { Preferences, Preset } from '@/lib/types';
 import { useApp } from '@/state/app';
-import { MessageCircle, Palette, Phone, X } from 'lucide-react-native';
+import { MessageCircle, Palette, Phone } from 'lucide-react-native';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Pressable, View } from 'react-native';
@@ -19,6 +19,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { Txt } from './ui';
 import { Wordmark, WORDMARK } from './wordmark';
+import { BrandMark } from './brand-mark';
 
 function DraggableIcon({
   preset,
@@ -31,6 +32,8 @@ function DraggableIcon({
   highlight = false,
   draggable = true,
   offset = 0,
+  tileHeight = 58,
+  slotHeight = 76,
   active,
   activeId,
   target,
@@ -52,6 +55,9 @@ function DraggableIcon({
   draggable?: boolean;
   /** Extra room before this tile: the divider after a highlighted first tile. */
   offset?: number;
+  /** The mini banner's tiles are shorter, in a shorter row. */
+  tileHeight?: number;
+  slotHeight?: number;
   active: SharedValue<number>;
   activeId: SharedValue<string>;
   target: SharedValue<number>;
@@ -109,12 +115,16 @@ function DraggableIcon({
       zIndex: heldPreset ? 3 : 1,
       transform: [
         {
+          // Straight into place (on first layout too, so they never slide in from the side);
+          // they glide only to make room while one is dragged.
           translateX: heldPreset
             ? heldX.get()
-            : withTiming((held >= 0 ? restingIndex : index) * slot + shift + offset, {
-                duration: 105,
-                easing: Easing.out(Easing.cubic),
-              }),
+            : held >= 0
+              ? withTiming(restingIndex * slot + shift + offset, {
+                  duration: 105,
+                  easing: Easing.out(Easing.cubic),
+                })
+              : index * slot + offset,
         },
       ],
     };
@@ -147,7 +157,7 @@ function DraggableIcon({
             left: 0,
             top: 0,
             width: slotWidth,
-            height: 76,
+            height: slotHeight,
           },
           animatedStyle,
         ]}
@@ -156,7 +166,7 @@ function DraggableIcon({
           <View
             style={{
               width: '100%',
-              height: 58,
+              height: tileHeight,
               borderRadius: 15,
               alignItems: 'center',
               justifyContent: 'center',
@@ -198,6 +208,15 @@ const DIVIDER_WIDTH = 1;
 
 const CARD_PADDING = 14;
 const CARD_BORDER = 1;
+/** The mini banner's tile and row heights, its padding, and its logo. */
+const MINI = { tile: 44, slot: 48, padding: 10, logo: 22, buttonGap: 4 };
+/** The message and call buttons, on both banners. */
+const ROUND = { size: 34, icon: 16 };
+/**
+ * The regular banner card's height, measured whenever one is drawn. The mini one keeps the same
+ * room under it, so switching never moves the preview (or Appearance's copy laid over it).
+ */
+let regularCardHeight = 2 * CARD_PADDING + 2 * CARD_BORDER + 42 + 4 + 76;
 /** The panel the preview sits on, around the header and the banner. */
 const PANEL_PADDING = 16;
 /**
@@ -218,6 +237,7 @@ export function ActivityBannerPreview({
   toBottom = false,
   width,
   highlightId,
+  mini = false,
   bare = false,
   heading = 'Lock Screen banner preview',
   subheading = 'Drag the icons to reorder them',
@@ -243,6 +263,8 @@ export function ActivityBannerPreview({
   width?: number;
   /** This check-in's tile is highlighted, as when you're heading home. */
   highlightId?: string;
+  /** The mini banner: one row, smaller tiles, no labels and no "Check in with" line. */
+  mini?: boolean;
   /** Just the banner and its heading, without the panel around them: for inside a form. */
   bare?: boolean;
   heading?: string;
@@ -264,8 +286,18 @@ export function ActivityBannerPreview({
   const muted = glass ? '#ADBFB1' : '#68766D';
   const [items, setItems] = useState(presets);
   // The icon row sits inside the banner card's border and padding.
+  // Known up front when the preview's width is (Appearance's copy), so the icons start in place.
+  const rounds = (showText ? 1 : 0) + (showCall ? 1 : 0);
+  const roundRoom = rounds ? 8 + rounds * ROUND.size + (rounds - 1) * MINI.buttonGap : 0;
   const [rowWidth, setRowWidth] = useState(
-    width ? width - 2 * (PANEL_PADDING + CARD_BORDER + CARD_PADDING) : 0,
+    width
+      ? mini
+        ? width - 2 * (PANEL_PADDING + CARD_BORDER + MINI.padding) - MINI.logo - 8 - roundRoom
+        : width - 2 * (PANEL_PADDING + CARD_BORDER + CARD_PADDING)
+      : 0,
+  );
+  const [miniCardHeight, setMiniCardHeight] = useState(
+    2 * MINI.padding + 2 * CARD_BORDER + MINI.slot,
   );
   const itemsRef = useRef(items);
   const draggingRef = useRef(false);
@@ -331,6 +363,98 @@ export function ActivityBannerPreview({
     }
     resetDrag();
   };
+  // The message and call buttons, as on the Lock Screen.
+  const roundButtons = (
+    <>
+      {showText && (
+        <View
+          accessibilityLabel="Message button"
+          style={{
+            width: ROUND.size,
+            height: ROUND.size,
+            borderRadius: ROUND.size / 2,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: glass ? '#287B5ACC' : '#E4F0E8',
+          }}
+        >
+          <MessageCircle
+            size={ROUND.icon}
+            color={glass ? '#EAF2E7' : '#287B5A'}
+            fill={glass ? '#EAF2E7' : '#287B5A'}
+          />
+        </View>
+      )}
+      {showCall && (
+        <View
+          accessibilityLabel="Call button"
+          style={{
+            width: ROUND.size,
+            height: ROUND.size,
+            borderRadius: ROUND.size / 2,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: glass ? '#287B5ACC' : '#E4F0E8',
+          }}
+        >
+          <Phone
+            size={ROUND.icon}
+            color={glass ? '#EAF2E7' : '#287B5A'}
+            fill={glass ? '#EAF2E7' : '#287B5A'}
+          />
+        </View>
+      )}
+    </>
+  );
+  // Your check-ins, in the banner's order (drag to reorder on Home).
+  const tilesRow = (
+    <View
+      onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+      style={{
+        position: 'relative',
+        height: mini ? MINI.slot : 76,
+        flex: mini ? 1 : undefined,
+      }}
+    >
+      {divided && (
+        <View
+          style={{
+            position: 'absolute',
+            left: slotWidth + gap,
+            top: mini ? 6 : 8,
+            width: DIVIDER_WIDTH,
+            height: mini ? MINI.slot - 12 : 60,
+            backgroundColor: glass ? '#FFFFFF33' : '#29403626',
+          }}
+        />
+      )}
+      {items.map((preset, index) => (
+        <DraggableIcon
+          key={preset.id}
+          preset={preset}
+          index={index}
+          count={items.length}
+          slotWidth={slotWidth}
+          gap={gap}
+          glass={glass}
+          labels={!mini}
+          tileHeight={mini ? MINI.tile : 58}
+          slotHeight={mini ? MINI.slot : 76}
+          highlight={preset.id === highlightId}
+          draggable={!!onReorder}
+          offset={index > 0 ? dividerRoom : 0}
+          active={active}
+          activeId={activeId}
+          target={target}
+          dragOrder={dragOrder}
+          heldX={heldX}
+          orderIds={items.map((item) => item.id)}
+          onStart={startDrag}
+          onDrop={finishDrag}
+        />
+      ))}
+    </View>
+  );
   return (
     <View
       onLayout={(e) => {
@@ -377,10 +501,15 @@ export function ActivityBannerPreview({
         )}
       </View>
       <View
+        onLayout={(e) => {
+          const h = e.nativeEvent.layout.height;
+          if (mini) setMiniCardHeight(h);
+          else regularCardHeight = h;
+        }}
         style={{
           marginTop: 10,
           borderRadius: 28,
-          padding: CARD_PADDING,
+          padding: mini ? MINI.padding : CARD_PADDING,
           // Tight under the header: the icon row has a little room of its own above the tiles.
           gap: 4,
           backgroundColor: glass ? '#101A16' : '#FCFCF8',
@@ -392,119 +521,43 @@ export function ActivityBannerPreview({
           shadowOffset: { width: 0, height: 5 },
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          {/* As on the Lock Screen: the logo and name, with the line under it starting where the
-              name starts and tucked up under it. */}
-          <View style={{ flex: 1 }}>
-            <Wordmark height={30} onDark={glass} />
-            {/* Three dots stand in until someone is added. */}
-            <Txt
-              numberOfLines={1}
-              style={{
-                color: muted,
-                fontSize: 12,
-                lineHeight: 16,
-                marginTop: -4,
-                marginLeft: 30 * WORDMARK.nameStart,
-              }}
-            >
-              Check in with {person || NAME_BLANK}
-            </Txt>
+        {mini ? (
+          // One row: the mark, your check-ins (no labels), and the round buttons.
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <BrandMark size={MINI.logo} />
+            {tilesRow}
+            {/* The two buttons close together. */}
+            <View style={{ flexDirection: 'row', gap: MINI.buttonGap }}>{roundButtons}</View>
           </View>
-          {showText && (
-            <View
-              accessibilityLabel="Message button"
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 14,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: glass ? '#287B5ACC' : '#E4F0E8',
-              }}
-            >
-              <MessageCircle
-                size={13}
-                color={glass ? '#EAF2E7' : '#287B5A'}
-                fill={glass ? '#EAF2E7' : '#287B5A'}
-              />
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {/* As on the Lock Screen: the logo and name, with the line under it starting where
+                  the name starts and tucked up under it. */}
+              <View style={{ flex: 1 }}>
+                <Wordmark height={30} onDark={glass} />
+                {/* Three dots stand in until someone is added. */}
+                <Txt
+                  numberOfLines={1}
+                  style={{
+                    color: muted,
+                    fontSize: 12,
+                    lineHeight: 16,
+                    marginTop: -4,
+                    marginLeft: 30 * WORDMARK.nameStart,
+                  }}
+                >
+                  Check in with {person || NAME_BLANK}
+                </Txt>
+              </View>
+              {roundButtons}
             </View>
-          )}
-          {showCall && (
-            <View
-              accessibilityLabel="Call button"
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 14,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: glass ? '#287B5ACC' : '#E4F0E8',
-              }}
-            >
-              <Phone
-                size={13}
-                color={glass ? '#EAF2E7' : '#287B5A'}
-                fill={glass ? '#EAF2E7' : '#287B5A'}
-              />
-            </View>
-          )}
-          {/* ✕, as on the Lock Screen (it ends the reminder there) */}
-          <View
-            accessibilityLabel="Dismiss button"
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: glass ? '#FFFFFF1A' : '#EEF2EC',
-            }}
-          >
-            <X size={13} color={muted} strokeWidth={2.4} />
-          </View>
-        </View>
-        <View
-          onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
-          style={{ position: 'relative', height: 76 }}
-        >
-          {divided && (
-            <View
-              style={{
-                position: 'absolute',
-                left: slotWidth + gap,
-                top: 8,
-                width: DIVIDER_WIDTH,
-                height: 60,
-                backgroundColor: glass ? '#FFFFFF33' : '#29403626',
-              }}
-            />
-          )}
-          {items.map((preset, index) => (
-            <DraggableIcon
-              key={preset.id}
-              preset={preset}
-              index={index}
-              count={items.length}
-              slotWidth={slotWidth}
-              gap={gap}
-              glass={glass}
-              labels
-              highlight={preset.id === highlightId}
-              draggable={!!onReorder}
-              offset={index > 0 ? dividerRoom : 0}
-              active={active}
-              activeId={activeId}
-              target={target}
-              dragOrder={dragOrder}
-              heldX={heldX}
-              orderIds={items.map((item) => item.id)}
-              onStart={startDrag}
-              onDrop={finishDrag}
-            />
-          ))}
-        </View>
+            {tilesRow}
+          </>
+        )}
       </View>
+      {/* Mini keeps the regular banner's room, so the preview's top stays put. */}
+      {mini && <View style={{ height: Math.max(0, regularCardHeight - miniCardHeight) }} />}
     </View>
   );
 }

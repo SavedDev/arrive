@@ -33,6 +33,11 @@ export type Reminder = {
   /** "travel": the saved place just entered; its check-in moves first and is highlighted. */
   highlightPresetId?: string;
   /**
+   * Arrive noticed you arrive at that place (highlightPresetId is where you are, not just where
+   * you're heading, as after Homebound).
+   */
+  arrived?: boolean;
+  /**
    * The Smart Check-In service starts this one's Live Activity by push. Arrive never starts its
    * own for it (that made two banners); it restyles the pushed one once it's there.
    */
@@ -164,3 +169,10 @@ export function reconcile(
     return { reminder: transition(next, { type: 'dismiss' }, now), action: 'none' };
   return { reminder: next, action: 'start' };
 }
+
+/**
+ * Arrived at Home with the banner up (not just heading there): the banner offers only Home,
+ * the "I got home" check-in. Homebound and the other check-ins are past.
+ */
+export const arrivedHome = (r: Pick<Reminder, 'source' | 'arrived' | 'highlightPresetId'>) =>
+  r.source !== 'checkedIn' && !!r.arrived && r.highlightPresetId === 'home';

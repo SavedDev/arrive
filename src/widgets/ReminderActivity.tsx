@@ -1,10 +1,9 @@
-import { Button, HStack, Image, Link, Rectangle, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { HStack, Image, Link, Rectangle, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   activityBackgroundTint,
   accessibilityLabel,
   aspectRatio,
   background,
-  buttonStyle,
   clipShape,
   font,
   foregroundStyle,
@@ -74,6 +73,8 @@ export type ReminderActivityProps = {
   text?: { url: string; name: string };
   /** iOS 17+: ✕ runs in the background. Before that, it opens Arrive to end the reminder. */
   interactive: boolean;
+  /** The mini banner: one compact row (mark, check-ins, buttons), no labels, no title line. */
+  mini?: boolean;
 };
 
 // Runs in the widget's isolated runtime: only @expo/ui components, no app imports or hooks.
@@ -95,6 +96,9 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
   const places = done ? [] : props.places;
   const coming = done ? undefined : props.coming;
   const departNow = done ? undefined : props.departNow;
+  // Mini: everything on one row, with shorter tiles. "Check-in sent" keeps its title.
+  const mini = !!props.mini && !done;
+  const tileH = mini ? 44 : 58;
   // Fills the row evenly: SwiftUI caps a frame at the space available.
   const fill = 1000;
   const brandMark = (size: number) => (
@@ -108,33 +112,15 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
     />
   );
 
-  const dismissLook = (
-    <Image
-      systemName="xmark"
-      color={muted}
-      size={11}
-      modifiers={[
-        frame({ width: 28, height: 28 }),
-        background(glass ? '#FFFFFF1A' : dark ? '#2B4332' : '#EEF2EC'),
-        clipShape('circle'),
-      ]}
-    />
-  );
-  const dismiss = props.interactive ? (
-    <Button target="end" modifiers={[buttonStyle('plain')]}>
-      {dismissLook}
-    </Button>
-  ) : (
-    <Link destination={props.dismissUrl}>{dismissLook}</Link>
-  );
   const round = (url: string, symbol: 'message.fill' | 'phone.fill', label: string) => (
     <Link destination={url} modifiers={[accessibilityLabel(label)]}>
       <Image
         systemName={symbol}
         color={glass ? '#EAF2E7' : green}
-        size={12}
+        size={15}
         modifiers={[
-          frame({ width: 28, height: 28 }),
+          // Bigger than they were (28): easier to hit, on both banners.
+          frame({ width: 34, height: 34 }),
           background(glass ? '#287B5ACC' : dark ? '#2B4332' : '#E4F0E8'),
           clipShape('circle'),
         ]}
@@ -187,7 +173,6 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       {!done && !places.length && !departNow && checkIn}
       {text}
       {call}
-      {!done && dismiss}
     </HStack>
   );
   const pick = (p: ReminderPlace, look: ReactElement) => (
@@ -231,7 +216,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       modifiers={[
         // Two frames: expo-ui ignores maxWidth when a height is given in the same frame.
         frame({ maxWidth: fill }),
-        frame({ height: 58 }),
+        frame({ height: tileH }),
         background(dark ? p.dark : p.bg),
         clipShape('roundedRectangle', 15),
         ...(p.highlight ? [highlightBorder] : []),
@@ -258,7 +243,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       spacing={showLabel ? labelGap(21) : 0}
       modifiers={[
         frame({ maxWidth: fill }),
-        frame({ height: 58 }),
+        frame({ height: tileH }),
         background(`${p.ink}8C`),
         clipShape('roundedRectangle', 15),
         ...(p.highlight ? [highlightBorder] : []),
@@ -285,7 +270,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
       <VStack
         modifiers={[
           frame({ maxWidth: fill }),
-          frame({ height: 58 }),
+          frame({ height: tileH }),
           background(dark ? '#2B4332' : '#E4F0E8'),
           clipShape('roundedRectangle', 15),
         ]}
@@ -302,7 +287,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
         spacing={showLabel ? 3 : 0}
         modifiers={[
           frame({ maxWidth: fill }),
-          frame({ height: 58 }),
+          frame({ height: tileH }),
           background('#287B5ACC'),
           clipShape('roundedRectangle', 15),
         ]}
@@ -328,7 +313,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
         spacing={7}
         modifiers={[
           frame({ maxWidth: fill }),
-          frame({ height: 46 }),
+          frame({ height: mini ? 40 : 46 }),
           background(light ? (dark ? '#2B4332' : '#E4F0E8') : '#287B5ACC'),
           clipShape('roundedRectangle', 14),
         ]}
@@ -347,7 +332,7 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
   );
   const depart = (light: boolean) =>
     departNow && (
-      <HStack spacing={8}>
+      <HStack spacing={8} modifiers={mini ? [frame({ maxWidth: fill })] : []}>
         {departButton(departNow.leaving.url, 'arrow.uturn.backward', 'Leaving', light)}
         {departNow.homebound &&
           departButton(departNow.homebound.url, 'house.fill', 'Homebound', light)}
@@ -355,9 +340,16 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
     );
   const choices = (light: boolean, compact = false) => {
     // Names under the icons, unless five tiles (Homebound counted) leave no room for them.
-    const showLabels = places.length + (coming ? 1 : 0) < 5;
+    // None on the mini banner.
+    const showLabels = !mini && places.length + (coming ? 1 : 0) < 5;
     return (
-      <HStack spacing={light ? 7 : 5} modifiers={[frame({ height: compact ? 58 : 68 })]}>
+      <HStack
+        spacing={light ? 7 : 5}
+        modifiers={[
+          frame({ height: compact ? 58 : mini ? 48 : 68 }),
+          ...(mini ? [frame({ maxWidth: fill })] : []),
+        ]}
+      >
         {coming && (
           <Link
             destination={coming.url}
@@ -377,7 +369,25 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
   };
 
   return {
-    banner: (
+    banner: mini ? (
+      <HStack
+        spacing={8}
+        modifiers={[
+          padding({ horizontal: 12, vertical: 10 }),
+          activityBackgroundTint(glass ? '#101A16B3' : dark ? '#17241F' : '#FCFCF8'),
+        ]}
+      >
+        {brandMark(22)}
+        {departNow ? depart(!glass) : places.length > 0 || !!coming ? choices(!glass) : checkIn}
+        {/* The two buttons close together. */}
+        {(text || call) && (
+          <HStack spacing={4}>
+            {text}
+            {call}
+          </HStack>
+        )}
+      </HStack>
+    ) : (
       <VStack
         spacing={8}
         modifiers={[
@@ -423,15 +433,14 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
         {done ? 'Check-in sent' : props.title}
       </Text>
     ),
-    expandedTrailing: done ? undefined : call || text ? (
-      <HStack spacing={8}>
-        {text}
-        {call}
-        {dismiss}
-      </HStack>
-    ) : (
-      dismiss
-    ),
+    // No ✕: the banner goes when you check in, swipe it away, or it ends by itself.
+    expandedTrailing:
+      done || !(call || text) ? undefined : (
+        <HStack spacing={8}>
+          {text}
+          {call}
+        </HStack>
+      ),
     // The Dynamic Island is always dark, so it uses the round buttons in both designs.
     expandedBottom: done ? (
       <Text modifiers={[font({ size: 13 }), foregroundStyle('#ADBFB1')]}>

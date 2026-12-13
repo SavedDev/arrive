@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
-import { Check, ChevronRight, Lock, Star, Trash2 } from 'lucide-react-native';
+import { Check, ChevronRight, Star, Trash2 } from 'lucide-react-native';
 import * as Crypto from 'expo-crypto';
 import {
   Button,
@@ -21,8 +21,6 @@ import { quickIcons } from '@/design/icons';
 import { onIconPicked } from '@/lib/icon-picker';
 import type { Accent, IconName, Preset } from '@/lib/types';
 import {
-  activityShortcuts,
-  bannerChoices,
   builtInIcons,
   CHECK_IN_NAME_MAX,
   errorMessage,
@@ -32,7 +30,6 @@ import {
   MIN_ACTIVITY_SHORTCUTS,
   suggestedMessage,
 } from '@/lib/domain';
-import { ActivityBannerPreview } from '@/components/activity-banner-preview';
 // Matches the Field label style, so every section of the form reads the same.
 const labelStyle = { fontSize: 13, marginBottom: 9 };
 export default function PresetEditor() {
@@ -138,17 +135,6 @@ export default function PresetEditor() {
       }
       action={
         <>
-          {isHome && (
-            // Built in: Home can't be renamed, removed or made a favorite.
-            <View
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel="Locked check-in"
-              style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Lock size={20} color={app.colors.muted} />
-            </View>
-          )}
           {!isHome && (
             <IconButton
               icon={Star}
@@ -298,24 +284,6 @@ export default function PresetEditor() {
           setMessage(v);
         }}
       />
-      {isHome && existing && (
-        // How Home looks on the Lock Screen when you're heading home: first, and highlighted,
-        // beside your favorites. Follows the icon as it's changed here.
-        <ActivityBannerPreview
-          presets={bannerChoices(
-            activityShortcuts(app.presets, app.prefs.activityPresetOrder),
-            { ...existing, icon, color },
-            false,
-          )}
-          highlightId={existing.id}
-          bare
-          heading="On your Lock Screen"
-          subheading=""
-          design={app.prefs.lockScreenStyle}
-          showCall={app.prefs.activityCallButton}
-          showText={app.prefs.activityTextButton}
-        />
-      )}
       <ConfirmDialog
         visible={!!discard}
         title="Discard your changes?"

@@ -22,4 +22,9 @@ export type Env = {
   DEVELOPMENT_MODE?: string;
 };
 /** A Smart Check-In waiting to start. Separation sessions predate `kind`, so it's optional. */
-export type ReminderMessage = { sessionId: string; kind?: 'separation' | 'departure' };
+export type ReminderMessage = {
+  sessionId: string;
+  kind?: 'separation' | 'departure' | 'home';
+  /** "home": the phone that got home. (The others find it through their session.) */
+  deviceId?: string;
+};

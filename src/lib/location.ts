@@ -41,6 +41,7 @@ import {
   cancelScheduledReminder,
   bannerOffersArrival,
   highlightArrival,
+  homeBannerRequested,
   readReminder,
   scheduleDepartureReminder,
 } from './reminder-runtime';
@@ -205,8 +206,9 @@ async function arrivedAt(place: Place, prefs: typeof initialPreferences, now: nu
   if (r?.source === 'checkedIn' && r.atPresetId === place.presetId && now - r.createdAt < 3600_000)
     return;
   // The banner is still up and now offers this place first: it's the reminder. Only once it's
-  // been dismissed (or has ended) does a notification stand in.
-  if (await bannerOffersArrival()) return;
+  // been dismissed (or has ended) does a notification stand in. Nor when "Made it home?" is
+  // on its way.
+  if ((await bannerOffersArrival()) || (await homeBannerRequested(now))) return;
   const current = await read<ArrivalNotice | null>(ARRIVAL_KEY, null);
   if (arrivalDecision({ place, current, monitoringStartedAt: startedAt, now }) === 'skip') return;
   const [people, presets] = await Promise.all([
@@ -245,8 +247,9 @@ async function liveAnchor(now = Date.now()) {
 }
 
 /**
- * Leaving the spot you last checked in from is a Smart Check-In trigger like any other, with
- * the same switch, days and delay. Its Smart Check-In also offers "Coming".
+ * Leaving the spot you last checked in from (without sending Leaving or Homebound) is a Smart
+ * Check-In trigger like any other, with the same days and delay: the usual banner, with your
+ * usual check-ins.
  */
 async function handleAnchorEvent(
   eventType: Location.GeofencingEventType,
@@ -270,7 +273,6 @@ async function handleAnchorEvent(
       placeName: '',
       recipientId: prefs.defaultRecipient,
       delayMinutes: prefs.reminderMinutes,
-      coming: true,
     });
   // The anchor has done its job; stop watching it.
   await syncGeofences(places).catch(() => {});

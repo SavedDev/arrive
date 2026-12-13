@@ -39,3 +39,15 @@ test('Coming is in the pushed banner only for a departure from the last check-in
   // Separation never offers it.
   assert.equal(JSON.parse(pushToStartPayload('s', 1).aps['content-state'].props).coming, undefined);
 });
+
+test('getting home starts "Made it home?" with one Home tile that sends Home', () => {
+  const props = JSON.parse(pushToStartPayload('s', 1, 'home').aps['content-state'].props);
+  assert.equal(props.title, 'Made it home?');
+  assert.equal(props.places.length, 1);
+  assert.equal(props.places[0].id, 'home');
+  assert.equal(
+    props.places[0].url,
+    'arrive://check-in?from=reminder&quick=1&preset=home&session=s',
+  );
+  assert.equal(props.coming, undefined);
+});

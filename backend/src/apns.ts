@@ -67,12 +67,28 @@ async function send(
   }
 }
 
-export type Trigger = 'separation' | 'departure';
+export type Trigger = 'separation' | 'departure' | 'home';
 const TITLES: Record<Trigger, string> = {
   separation: 'Went separate ways? Check in.',
   // Not "Heading somewhere?": it read like Arrive was watching where you go.
   departure: 'Check in?',
+  // Got home after sending Homebound, with no banner up.
+  home: 'Made it home?',
 };
+/**
+ * Getting home: one Home tile, the "just got home" check-in, in Home's own grey. The app
+ * redraws it with the person's own Home icon when it next runs.
+ */
+const homeTile = (sessionId: string) => ({
+  id: 'home',
+  label: 'Home',
+  iconAsset: 'ArrivePresetHome',
+  symbol: 'house',
+  url: `arrive://check-in?from=reminder&quick=1&preset=home&session=${sessionId}`,
+  bg: '#E6E9E4',
+  ink: '#5D6862',
+  dark: '#38423D',
+});
 export function pushToStartPayload(
   sessionId: string,
   timestamp: number,
@@ -100,7 +116,8 @@ export function pushToStartPayload(
           // Check In button that opens Messages with the default check-in.
           checkInUrl: `arrive://check-in?from=reminder&quick=1&session=${sessionId}`,
           dismissUrl: 'arrive://reminder?action=dismiss',
-          places: [],
+          places: trigger === 'home' ? [homeTile(sessionId)] : [],
+          ...(trigger === 'home' ? { exactIcons: true } : {}),
           // Only after leaving where the last check-in was sent: "Coming", shown first.
           ...(coming
             ? {

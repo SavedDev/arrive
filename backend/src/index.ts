@@ -1,7 +1,7 @@
 import { authenticate, register } from './auth';
 import { HttpError, json } from './http';
 import { updateLocation } from './locations';
-import { checkInSettings, departure } from './checkin';
+import { checkInSettings, departure, homeArrival } from './checkin';
 import { acceptInvite, createInvite, disconnect, pairStatus, settings } from './pairing';
 import { updatePushTokens } from './push';
 import { consumeReminders } from './reminders';
@@ -34,6 +34,8 @@ export default {
           return checkInSettings(request, device, env);
         case '/v1/checkin/departure':
           return departure(request, device, env);
+        case '/v1/checkin/home':
+          return homeArrival(request, device, env);
         case '/v1/push-tokens':
           return updatePushTokens(request, device, env);
         case '/v1/location':

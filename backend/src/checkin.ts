@@ -22,6 +22,21 @@ export async function checkInSettings(request: Request, device: Device, env: Env
 }
 
 /**
+ * POST /v1/checkin/home: the phone got home after sending Homebound, with no banner up. Starts
+ * a "Made it home?" banner by push right away (iOS won't let an app start one from the
+ * background). Nothing is stored: it goes straight on the queue.
+ */
+export async function homeArrival(request: Request, device: Device, env: Env) {
+  if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+  const target = await env.DB.prepare('SELECT live_activity_token token FROM devices WHERE id=?')
+    .bind(device.id)
+    .first<{ token: string | null }>();
+  if (!target?.token) throw new HttpError(409, 'Live Activity unavailable');
+  await env.REMINDERS.send({ sessionId: crypto.randomUUID(), kind: 'home', deviceId: device.id });
+  return json({ started: true }, 201);
+}
+
+/**
  * POST /v1/checkin/departure: the phone left a remembered place on an active day. Starts its
  * Live Activity by push after the delay, because iOS won't let an app start one from the
  * background. DELETE cancels (the person came back, or already checked in).

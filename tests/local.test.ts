@@ -635,3 +635,21 @@ test('vacation mode lasts the days picked, then ends by itself', async () => {
   assert.equal(opensMessagesAfterCheckIn({ stayInArriveAfterCheckIn: false }), true);
   assert.equal(opensMessagesAfterCheckIn({ stayInArriveAfterCheckIn: true }), false);
 });
+test('getting home with the banner up offers only Home; heading home doesn’t', async () => {
+  const { arrivedHome } = await import('../src/lib/reminder');
+  // Arrive noticed you get home while the banner was up.
+  assert.equal(
+    arrivedHome({ source: 'departure', arrived: true, highlightPresetId: 'home' }),
+    true,
+  );
+  assert.equal(arrivedHome({ source: 'travel', arrived: true, highlightPresetId: 'home' }), true);
+  // After tapping Homebound: Home is first, but you're not there yet.
+  assert.equal(arrivedHome({ source: 'travel', highlightPresetId: 'home' }), false);
+  // Arriving somewhere else keeps every check-in.
+  assert.equal(arrivedHome({ source: 'travel', arrived: true, highlightPresetId: 'work' }), false);
+  // A "checked in" banner is left alone.
+  assert.equal(
+    arrivedHome({ source: 'checkedIn', arrived: true, highlightPresetId: 'home' }),
+    false,
+  );
+});

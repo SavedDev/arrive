@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 // These tests start as someone who's already set up; onboarding.spec.ts covers a new install.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -6,14 +6,6 @@ test.beforeEach(async ({ page }) => {
       localStorage.setItem('arrive:preferences', JSON.stringify({ onboardingDone: true }));
   });
 });
-// Home's check-ins send on tap and open the editor on a long press.
-async function hold(page: Page, target: Locator) {
-  const box = (await target.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(700);
-  await page.mouse.up();
-}
 test('backendless home and native messaging unavailable on web are honest', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -21,11 +13,13 @@ test('backendless home and native messaging unavailable on web are honest', asyn
   await expect(page.getByText('My check-ins', { exact: true })).toBeVisible();
   await expect(page.getByText('LAST CHECK-IN')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/home-mobile.png', fullPage: true });
-  await expect(page.getByText('Hold to edit', { exact: true })).toBeVisible();
+  // Check-ins are sent from the Lock Screen banner; here a tap edits. No hint needed.
+  await expect(page.getByText(/to edit$/)).toHaveCount(0);
   // Everyone who reaches Home has Arrive Plus, so it isn't advertised there.
   await expect(page.getByRole('button', { name: 'Open Arrive Plus' })).toHaveCount(0);
   await expect(page.getByText('Check in right from your Lock Screen.')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
+  // Sent the way the Lock Screen banner sends it.
+  await page.goto('/check-in?preset=gym');
   await expect(page.getByText('Add your person first', { exact: false })).toBeVisible();
   await page.goto('/person');
   await page.getByLabel('Person’s name', { exact: true }).fill('Sarah');
@@ -33,7 +27,8 @@ test('backendless home and native messaging unavailable on web are honest', asyn
   await page.getByRole('button', { name: 'Confirm and save person' }).click();
   await page.goto('/');
   await expect(page.getByText('Sarah', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
+  // Sent the way the Lock Screen banner sends it.
+  await page.goto('/check-in?preset=gym');
   await expect(page.getByText(/Messaging is unavailable/)).toBeVisible();
   await page.goto('/history');
   await expect(page.getByText('No check-ins yet!')).toBeVisible();
@@ -104,16 +99,32 @@ test('create, customize, persist, favorite and delete a shortcut', async ({ page
       ),
     )
     .toBe('pizza');
+  // Home isn't on the grid (it has its own button), so one more check-in makes Courts the 7th.
+  await page.evaluate(() => {
+    const presets = JSON.parse(localStorage.getItem('arrive:presets') || '[]');
+    presets.push({
+      id: 'zoo',
+      name: 'Zoo',
+      icon: 'park',
+      color: 'mint',
+      message: 'At the zoo!',
+      recipientId: '',
+      favorite: false,
+      order: 3.5,
+    });
+    localStorage.setItem('arrive:presets', JSON.stringify(presets));
+  });
   await page.goto('/');
   // Six check-ins fill a page; a 7th starts page 2, in the first column at the same width.
-  const first = await page.getByRole('button', { name: 'Send Home', exact: true }).boundingBox();
+  await expect(page.getByRole('button', { name: 'Edit Home', exact: true })).toHaveCount(0);
+  const first = await page.getByRole('button', { name: 'Edit Other', exact: true }).boundingBox();
   await page.getByRole('button', { name: 'Check-ins page 2 of 2', exact: true }).click();
-  const courts = page.getByRole('button', { name: 'Send Courts', exact: true });
+  const courts = page.getByRole('button', { name: 'Edit Courts', exact: true });
   await expect
     .poll(async () => Math.round((await courts.boundingBox())!.x))
     .toBe(Math.round(first!.x));
   expect(Math.round((await courts.boundingBox())!.width)).toBe(Math.round(first!.width));
-  await hold(page, page.getByRole('button', { name: 'Send Courts', exact: true }));
+  await page.getByRole('button', { name: 'Edit Courts', exact: true }).click();
   // Save waits for a real change; starring saves by itself and doesn't count.
   const save = page.getByRole('button', { name: 'Save check-in', exact: true });
   await expect(save).toBeDisabled();
@@ -133,7 +144,7 @@ test('create, customize, persist, favorite and delete a shortcut', async ({ page
   await page.getByRole('button', { name: 'Delete check-in', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, delete it', exact: true }).click();
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Send Courts', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit Courts', exact: true })).toHaveCount(0);
 });
 test('settings sections persist', async ({ page }) => {
   await page.goto('/settings');
@@ -293,7 +304,8 @@ test('one person: editing, replacing and removal persist locally', async ({ page
   // Saving goes back to Your person when it's done; leaving before then would be undone by it.
   await expect(page.getByRole('button', { name: 'Edit Sara', exact: true })).toBeVisible();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
+  // Sent the way the Lock Screen banner sends it.
+  await page.goto('/check-in?preset=gym');
   await expect(page.getByText(/Messaging is unavailable/)).toBeVisible();
   // Arrive keeps one person: adding someone new asks, then replaces them.
   await page.goto('/person');
@@ -315,7 +327,8 @@ test('one person: editing, replacing and removal persist locally', async ({ page
   // Back on Your person, a banner says so.
   await expect(page.getByText('Alex was removed.', { exact: true })).toBeVisible();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Send Gym', exact: true }).click();
+  // Sent the way the Lock Screen banner sends it.
+  await page.goto('/check-in?preset=gym');
   await expect(page.getByText('Add your person first', { exact: false })).toBeVisible();
 });
 
@@ -468,7 +481,7 @@ test('upgrade keeps shortcuts and places but removes obsolete account records', 
     localStorage.setItem('arrive:private:old-account:messages', '[{"id":"old-server-message"}]');
   });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Send My gym' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit My gym' })).toBeVisible();
   const data = await page.evaluate(() => ({
     prefs: JSON.parse(localStorage.getItem('arrive:preferences')!),
     places: JSON.parse(localStorage.getItem('arrive:places')!),
@@ -534,13 +547,14 @@ test('Home and Other are built in: fixed names, their own icons, and no delete',
   await page.goto('/preset?id=home');
   await expect(page.getByText('Edit Home', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('img', { name: 'Locked check-in' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Locked check-in' })).toHaveCount(0);
   await expect(page.getByText(/Home only appears on your Lock Screen banner/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete check-in' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /favorites/ })).toHaveCount(0);
   await expect(page.getByText('See more icons')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /icon$/ })).toHaveCount(5);
-  await expect(page.getByText('On your Lock Screen', { exact: true })).toBeVisible();
+  // No banner preview for Home: it shows on its own, when you get home.
+  await expect(page.getByText('On your Lock Screen', { exact: true })).toHaveCount(0);
   await page.goto('/preset?id=elsewhere');
   await expect(page.getByText('Edit Other', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
@@ -636,4 +650,28 @@ test('turning vacation mode off doesn’t open “You’re all set”', async ({
   await expect(vacation).not.toBeChecked();
   await page.waitForTimeout(1500);
   await expect(page.getByText('You’re all set!')).toHaveCount(0);
+});
+
+test('the banner has no ✕, can be mini, and keeping it after Homebound is a setting', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByText('Lock Screen banner preview', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Dismiss button')).toHaveCount(0);
+  await expect(page.getByText('Check in with', { exact: false }).first()).toBeVisible();
+  // Mini: one row, no "Check in with" line.
+  await page.goto('/settings/appearance');
+  const mini = page.getByRole('switch', { name: 'Mini banner' });
+  await expect(mini).not.toBeChecked();
+  await mini.click();
+  await expect(mini).toBeChecked();
+  await page.goto('/');
+  await expect(page.getByText('Lock Screen banner preview', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Check in with/)).toHaveCount(0);
+  // Keep the banner after Homebound: off unless you turn it on.
+  await page.goto('/settings/reminders');
+  const keep = page.getByRole('switch', { name: 'Keep the banner after Homebound' });
+  await expect(keep).not.toBeChecked();
+  await keep.click();
+  await expect(keep).toBeChecked();
 });
