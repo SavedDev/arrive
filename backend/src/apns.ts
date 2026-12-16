@@ -62,7 +62,13 @@ async function send(
   if (!response.ok) {
     const reason = await response.text();
     const error = new Error(`APNs ${response.status}: ${reason.slice(0, 160)}`);
-    Object.assign(error, { retryable: response.status === 429 || response.status >= 500 });
+    Object.assign(error, {
+      retryable: response.status === 429 || response.status >= 500,
+      // Apple won't take this token again: gone (410), or not one of ours for this environment.
+      deadToken:
+        response.status === 410 ||
+        /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(reason),
+    });
     throw error;
   }
 }
@@ -155,6 +161,12 @@ export async function deliverReminder(
       );
       return 'liveactivity' as const;
     } catch (error) {
+      // A token Apple won't take is forgotten, so the phone sends a fresh one next time it's
+      // opened instead of every banner failing the same way.
+      if ((error as { deadToken?: boolean }).deadToken)
+        await env.DB.prepare('UPDATE devices SET live_activity_token=NULL WHERE id=?')
+          .bind(target.id)
+          .run();
       if ((error as { retryable?: boolean }).retryable || !target.apnsToken) throw error;
     }
   }

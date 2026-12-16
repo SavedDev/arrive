@@ -91,8 +91,14 @@ async function handleEvent(
       lastAction: previous?.lastAction || 0,
       visitId: previous?.visitId || Crypto.randomUUID(),
     };
-    // Only a confirmed stay followed by an exit counts, so GPS jitter at the edge doesn't.
-    if (previous?.inside && departureTriggerOn(prefs, places) && activeOn(prefs, now))
+    // Only a stay followed by an exit counts, so GPS jitter at the edge doesn't. iOS reports
+    // leaving only once it thinks you were inside, so an exit with no visit on record at all
+    // counts too: iOS doesn't always say you're inside a place you were already at when
+    // watching (re)started (after saving Home there, a reinstall, or clearing data), and the
+    // first time you left would otherwise be missed. Not in the settling moments after a start.
+    const settled = now - (await read<number>(STARTED_KEY, 0)) >= MONITORING_SETTLE_MS;
+    const stayed = previous ? previous.inside : settled;
+    if (stayed && departureTriggerOn(prefs, places) && activeOn(prefs, now))
       visit.reminderId = await scheduleDepartureReminder({
         visitId: visit.visitId,
         placeId: place.id,

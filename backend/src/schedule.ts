@@ -2,9 +2,11 @@
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const ALL_DAYS = 0b1111111;
-/** Two triggers for the same event (say, leaving home together, then splitting up) land
- * within this window; only the first starts a Live Activity. */
-export const DUPLICATE_WINDOW_MS = 15 * 60_000;
+/** Two triggers for the same moment (leaving a place, and going separate ways from your
+ * person) land within this window; only the first starts a Live Activity. Kept short: a real
+ * second departure on a quick errand (leave home, stop at the store, leave again) still gets
+ * its banner. */
+export const DUPLICATE_WINDOW_MS = 3 * 60_000;
 
 /** The weekday (0 = Sunday) at `at` in `timeZone`, falling back to UTC for an unknown zone. */
 export function weekdayIn(timeZone: string | null, at: number) {

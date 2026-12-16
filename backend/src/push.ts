@@ -17,9 +17,15 @@ export async function updatePushTokens(request: Request, device: Device, env: En
     !['sandbox', 'production'].includes(input.environment ?? '')
   )
     throw new HttpError(400, 'Invalid push token');
+  // A token is only good in the push environment it came from (a development build's sandbox,
+  // or TestFlight / App Store production). One left from the other environment, when this
+  // update doesn't bring a new one, is dropped: kept, every push to it would fail.
   await env.DB.prepare(
-    `UPDATE devices SET apns_token=COALESCE(?,apns_token),
-    live_activity_token=COALESCE(?,live_activity_token),apns_environment=?,last_seen_at=? WHERE id=?`,
+    `UPDATE devices SET
+    apns_token=CASE WHEN ?1 IS NOT NULL THEN ?1 WHEN apns_environment IS ?3 THEN apns_token ELSE NULL END,
+    live_activity_token=CASE WHEN ?2 IS NOT NULL THEN ?2
+      WHEN apns_environment IS ?3 THEN live_activity_token ELSE NULL END,
+    apns_environment=?3,last_seen_at=?4 WHERE id=?5`,
   )
     .bind(
       input.apnsToken ?? null,

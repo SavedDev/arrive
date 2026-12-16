@@ -106,6 +106,14 @@ async function instances(): Promise<Instance[]> {
     return [];
   }
 }
+/**
+ * The reminder on record is really still on the Lock Screen. Swiping a banner away ends it
+ * without telling Arrive, so the record alone can say "showing" for hours after it's gone.
+ */
+async function stillShowing(r: Reminder) {
+  const running = await instances();
+  return r.activityId ? running.some((i) => i.getId() === r.activityId) : running.length > 0;
+}
 /** iOS 17 added buttons that run in the background, so a tap needn't open Arrive. */
 const interactiveActivities =
   Platform.OS === 'ios' && Number.parseFloat(String(Platform.Version)) >= 17;
@@ -333,9 +341,33 @@ async function scheduleDepartureReminderNow(input: {
   const dismissed = await read<string[]>(DISMISSED_KEY, []);
   if (dismissed.includes(input.visitId)) return undefined;
   const current = await readReminder();
-  // One reminder at a time. A new departure replaces a pending one, but not one already showing
-  // (a "checked in" banner already offers Leaving and Homebound).
-  if (isOnLockScreen(current)) return undefined;
+  // One reminder at a time: a banner already showing stays, but only if it really is still on
+  // the Lock Screen. Swiping one away ends it without telling Arrive, so going by the record
+  // alone, every departure for hours after would quietly do nothing.
+  if (isOnLockScreen(current)) {
+    if (await stillShowing(current)) {
+      // "Checked in", and now you've left without sending Leaving or Homebound: it becomes the
+      // usual banner, with your check-ins. It's already showing, so Arrive can change it from
+      // the background (it just can't start one).
+      if (current.source === 'checkedIn') {
+        const next = createReminder(
+          {
+            id: input.visitId,
+            source: 'departure',
+            placeId: input.placeId,
+            placeName: input.placeName,
+            recipientId: input.recipientId,
+          },
+          now,
+        );
+        const activityId = await showActivity(next);
+        if (activityId) await save(transition(next, { type: 'activate', activityId }, now));
+      }
+      return undefined;
+    }
+    // Swiped away: forget it, and carry on as if nothing were showing.
+    await save(transition(current, { type: 'dismiss' }, now));
+  }
   // The Live Activity is the reminder. iOS won't let Arrive start one from the background, so
   // the Smart Check-In service starts it by push after the delay. Only if that's impossible
   // (no service, no network, Live Activities off) does one notification stand in for it.
@@ -652,7 +684,9 @@ async function afterCheckInNow(
  */
 async function highlightArrivalNow(presetId: string) {
   const current = await readReminder();
-  const showing = isOnLockScreen(current) && current.source !== 'checkedIn';
+  // Really on the Lock Screen, not just on record (a swiped-away one isn't).
+  const showing =
+    isOnLockScreen(current) && current.source !== 'checkedIn' && (await stillShowing(current));
   // Got home after Homebound with no banner up (not kept, or dismissed): Arrive can't start one
   // from the background, so the service starts "Made it home?" with just Home.
   if (presetId === HOME_PRESET_ID) {

@@ -239,8 +239,25 @@ export async function disconnectSmartReminders() {
     remove(INVITE_KEY),
   ]);
 }
+/**
+ * The Live Activity push-to-start token iOS last gave this build, and which of Apple's push
+ * environments it belongs to. Development builds use the sandbox and TestFlight / App Store
+ * builds use production, and their tokens don't work in the other; on one phone that swaps
+ * between them, a token from the wrong one is why a banner never starts.
+ */
+const LIVE_TOKEN_KEY = 'live-activity-push-token';
+type LiveToken = { token: string; environment: 'sandbox' | 'production' };
+
 export async function registerPushTokens(liveActivityToken?: string) {
   if (Platform.OS !== 'ios') return;
+  const environment = __DEV__ ? 'sandbox' : 'production';
+  // Sent every time, not only when iOS hands over a new one, so the service always has this
+  // build's token. One saved by a build for the other environment is never sent.
+  if (liveActivityToken)
+    await write<LiveToken>(LIVE_TOKEN_KEY, { token: liveActivityToken, environment });
+  const saved = await read<LiveToken | null>(LIVE_TOKEN_KEY, null);
+  const liveToken =
+    liveActivityToken ?? (saved?.environment === environment ? saved.token : undefined);
   // The Live Activity push-to-start token works without notification permission; the regular
   // device token is only needed for the one fallback notification.
   const permission = await Notifications.getPermissionsAsync();
@@ -248,14 +265,10 @@ export async function registerPushTokens(liveActivityToken?: string) {
     ? await Notifications.getDevicePushTokenAsync().catch(() => null)
     : null;
   const apnsToken = typeof deviceToken?.data === 'string' ? deviceToken.data : undefined;
-  if (!apnsToken && !liveActivityToken) return;
+  if (!apnsToken && !liveToken) return;
   await api('/v1/push-tokens', {
     method: 'PUT',
-    body: JSON.stringify({
-      apnsToken,
-      liveActivityToken,
-      environment: __DEV__ ? 'sandbox' : 'production',
-    }),
+    body: JSON.stringify({ apnsToken, liveActivityToken: liveToken, environment }),
   });
 }
 /** When the latest unaccepted invitation stops being usable. */

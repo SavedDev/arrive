@@ -310,19 +310,24 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
   const departButton = (url: string, symbol: SymbolName, label: string, light: boolean) => (
     <Link destination={url} modifiers={[frame({ maxWidth: fill }), accessibilityLabel(label)]}>
       <HStack
-        spacing={7}
+        // Mini: narrower buttons beside the mark and round buttons, so the icon and words are a
+        // touch smaller and closer, and shrink rather than crowd.
+        spacing={mini ? 4 : 7}
         modifiers={[
           frame({ maxWidth: fill }),
           frame({ height: mini ? 40 : 46 }),
+          ...(mini ? [padding({ horizontal: 6 })] : []),
           background(light ? (dark ? '#2B4332' : '#E4F0E8') : '#287B5ACC'),
           clipShape('roundedRectangle', 14),
         ]}
       >
-        <Image systemName={symbol} color={light ? green : '#EAF2E7'} size={15} />
+        <Image systemName={symbol} color={light ? green : '#EAF2E7'} size={mini ? 12 : 15} />
         <Text
           modifiers={[
-            font({ size: 14, weight: 'semibold' }),
+            font({ size: mini ? 12 : 14, weight: 'semibold' }),
             foregroundStyle(light ? green : '#F0F5ED'),
+            lineLimit(1),
+            minimumScaleFactor(0.75),
           ]}
         >
           {label}

@@ -37,6 +37,8 @@ test('a second trigger inside the window never starts a second Live Activity', (
   assert.equal(recentlyReminded(null, now), false);
   assert.equal(recentlyReminded(now - 60_000, now), true);
   assert.equal(recentlyReminded(now - DUPLICATE_WINDOW_MS - 1, now), false);
+  // A quick errand's second departure, ten minutes on, isn't a duplicate.
+  assert.equal(recentlyReminded(now - 10 * 60_000, now), false);
 });
 
 test('schedule input is validated', () => {
