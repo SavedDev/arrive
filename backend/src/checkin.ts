@@ -1,3 +1,4 @@
+import { bannerLook } from './apns';
 import type { Device } from './auth';
 import { body, HttpError, json } from './http';
 import { validDays, validTimeZone } from './schedule';
@@ -32,7 +33,13 @@ export async function homeArrival(request: Request, device: Device, env: Env) {
     .bind(device.id)
     .first<{ token: string | null }>();
   if (!target?.token) throw new HttpError(409, 'Live Activity unavailable');
-  await env.REMINDERS.send({ sessionId: crypto.randomUUID(), kind: 'home', deviceId: device.id });
+  const input = await body<{ look?: unknown }>(request).catch(() => ({ look: undefined }));
+  await env.REMINDERS.send({
+    sessionId: crypto.randomUUID(),
+    kind: 'home',
+    deviceId: device.id,
+    look: bannerLook(input.look),
+  });
   return json({ started: true }, 201);
 }
 
@@ -52,9 +59,12 @@ export async function departure(request: Request, device: Device, env: Env) {
     return json({ ok: true });
   }
   if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  const input = await body<{ eventId?: unknown; delayMinutes?: unknown; context?: unknown }>(
-    request,
-  );
+  const input = await body<{
+    eventId?: unknown;
+    delayMinutes?: unknown;
+    context?: unknown;
+    look?: unknown;
+  }>(request);
   if (input.context != null && input.context !== 'coming')
     throw new HttpError(400, 'Invalid context');
   if (typeof input.eventId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(input.eventId))
@@ -82,6 +92,9 @@ export async function departure(request: Request, device: Device, env: Env) {
     )
     .run();
   if (result.meta.changes)
-    await env.REMINDERS.send({ sessionId: id, kind: 'departure' }, { delaySeconds: minutes * 60 });
+    await env.REMINDERS.send(
+      { sessionId: id, kind: 'departure', look: bannerLook(input.look) },
+      { delaySeconds: minutes * 60 },
+    );
   return json({ scheduled: true }, 201);
 }

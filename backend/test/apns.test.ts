@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pushToStartPayload } from '../src/apns';
+import { bannerLook, pushToStartPayload } from '../src/apns';
 
 test('push-to-start payload matches expo-widgets ActivityKit content state', () => {
   const payload = pushToStartPayload('session-1', 42);
@@ -50,4 +50,18 @@ test('getting home starts "Made it home?" with one Home tile that sends Home', (
     'arrive://check-in?from=reminder&quick=1&preset=home&session=s',
   );
   assert.equal(props.coming, undefined);
+});
+
+test('the pushed banner starts the way the person set it in Appearance', () => {
+  const props = (look?: { design: 'soft' | 'glass'; mini: boolean }) =>
+    JSON.parse(pushToStartPayload('s', 1, 'home', false, look).aps['content-state'].props);
+  assert.equal(props().design, 'soft');
+  assert.equal(props().mini, undefined);
+  assert.equal(props({ design: 'glass', mini: true }).design, 'glass');
+  assert.equal(props({ design: 'glass', mini: true }).mini, true);
+  // Getting home's one button says so.
+  assert.equal(props().places[0].caption, 'Arrived');
+  assert.deepEqual(bannerLook({ design: 'glass', mini: true }), { design: 'glass', mini: true });
+  assert.deepEqual(bannerLook({ design: 'neon', mini: 'yes' }), { design: 'soft', mini: false });
+  assert.deepEqual(bannerLook(undefined), { design: 'soft', mini: false });
 });

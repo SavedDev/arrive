@@ -1,5 +1,11 @@
 import { base64url, pemBytes } from './crypto';
-import type { Env } from './types';
+import type { BannerLook, Env } from './types';
+
+/** The look the person picked, from what the phone sent; the light, full banner otherwise. */
+export function bannerLook(input: unknown): BannerLook {
+  const look = (input ?? {}) as { design?: unknown; mini?: unknown };
+  return { design: look.design === 'glass' ? 'glass' : 'soft', mini: look.mini === true };
+}
 
 type PushTarget = {
   id: string;
@@ -91,6 +97,8 @@ const homeTile = (sessionId: string) => ({
   iconAsset: 'ArrivePresetHome',
   symbol: 'house',
   url: `arrive://check-in?from=reminder&quick=1&preset=home&session=${sessionId}`,
+  // The only button: its word beside the icon.
+  caption: 'Arrived',
   bg: '#E6E9E4',
   ink: '#5D6862',
   dark: '#38423D',
@@ -100,6 +108,7 @@ export function pushToStartPayload(
   timestamp: number,
   trigger: Trigger = 'separation',
   coming = false,
+  look: BannerLook = { design: 'soft', mini: false },
 ) {
   return {
     aps: {
@@ -116,7 +125,10 @@ export function pushToStartPayload(
         // expo-widgets stores props as a JSON string in ActivityKit's ContentState.
         props: JSON.stringify({
           phase: 'active',
-          design: 'soft',
+          // As the person set it in Appearance, so it starts that way (not only once Arrive
+          // next runs and redraws it).
+          design: look.design,
+          ...(look.mini ? { mini: true } : {}),
           title: TITLES[trigger],
           // No shortcuts yet (the server never learns check-ins), so the banner shows one
           // Check In button that opens Messages with the default check-in.
@@ -148,6 +160,7 @@ export async function deliverReminder(
   sessionId: string,
   trigger: Trigger = 'separation',
   coming = false,
+  look?: BannerLook,
 ) {
   if (target.liveActivityToken) {
     try {
@@ -156,7 +169,7 @@ export async function deliverReminder(
         target,
         target.liveActivityToken,
         'liveactivity',
-        pushToStartPayload(sessionId, Math.floor(Date.now() / 1000), trigger, coming),
+        pushToStartPayload(sessionId, Math.floor(Date.now() / 1000), trigger, coming, look),
         sessionId,
       );
       return 'liveactivity' as const;

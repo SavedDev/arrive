@@ -1,6 +1,6 @@
 import { deliverReminder, type Trigger } from './apns';
 import { activeOn, recentlyReminded } from './schedule';
-import type { Env, ReminderMessage } from './types';
+import type { BannerLook, Env, ReminderMessage } from './types';
 
 type Target = {
   id: string;
@@ -29,11 +29,12 @@ async function startCheckIn(
   triggeredAt: number,
   trigger: Trigger,
   coming = false,
+  look?: BannerLook,
 ) {
   const now = Date.now();
   if (!activeOn(target.activeDays, target.timeZone, triggeredAt)) return 'skipped' as const;
   if (recentlyReminded(target.lastReminderAt, now)) return 'skipped' as const;
-  await deliverReminder(env, target, sessionId, trigger, coming);
+  await deliverReminder(env, target, sessionId, trigger, coming, look);
   await env.DB.prepare('UPDATE devices SET last_reminder_at=? WHERE id=?')
     .bind(now, target.id)
     .run();
@@ -61,6 +62,7 @@ async function departure(message: Message<ReminderMessage>, env: Env) {
       session.createdAt,
       'departure',
       session.context === 'coming',
+      message.body.look,
     );
   } catch (error) {
     if ((error as { retryable?: boolean }).retryable) return message.retry({ delaySeconds: 60 });
@@ -156,7 +158,7 @@ async function home(message: Message<ReminderMessage>, env: Env) {
     : null;
   if (!target || !activeOn(target.activeDays, target.timeZone, Date.now())) return message.ack();
   try {
-    await deliverReminder(env, target, message.body.sessionId, 'home');
+    await deliverReminder(env, target, message.body.sessionId, 'home', false, message.body.look);
   } catch (error) {
     if ((error as { retryable?: boolean }).retryable) return message.retry({ delaySeconds: 30 });
   }

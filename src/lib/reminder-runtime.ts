@@ -106,6 +106,11 @@ async function instances(): Promise<Instance[]> {
     return [];
   }
 }
+/** Appearance, for a banner the service starts. */
+const bannerLook = (p: Preferences) => ({
+  design: p.lockScreenStyle === 'glass' ? ('glass' as const) : ('soft' as const),
+  mini: p.lockScreenMini,
+});
 /**
  * The reminder on record is really still on the Lock Screen. Swiping a banner away ends it
  * without telling Arrive, so the record alone can say "showing" for hours after it's gone.
@@ -207,8 +212,10 @@ async function props(r: Reminder): Promise<ReminderActivityProps> {
       // Each one opens Messages with that check-in's words and person.
       url: `${QUICK_CHECK_IN_URL}&preset=${encodeURIComponent(preset.id)}`,
       ...(accents[preset.color] ?? accents.mint),
-      // Highlighted where you've arrived, but not Home on its own: it's the only one.
+      // Highlighted where you've arrived, but not Home on its own: it's the only one, and
+      // says "Arrived" beside its icon.
       ...(preset.id === arrived?.id && !home ? { highlight: true } : {}),
+      ...(home ? { caption: 'Arrived' } : {}),
     })),
   };
 }
@@ -372,7 +379,12 @@ async function scheduleDepartureReminderNow(input: {
   // the Smart Check-In service starts it by push after the delay. Only if that's impossible
   // (no service, no network, Live Activities off) does one notification stand in for it.
   const delay = input.delayMinutes === 1 || input.delayMinutes === 10 ? input.delayMinutes : 5;
-  const viaLiveActivity = await requestDepartureCheckIn(input.visitId, delay, input.coming)
+  const viaLiveActivity = await requestDepartureCheckIn(
+    input.visitId,
+    delay,
+    input.coming,
+    bannerLook(await prefs()),
+  )
     .then(() => true)
     // Kept for Settings, so a reminder that fell back to a notification says why.
     .catch((e) =>
@@ -696,7 +708,7 @@ async function highlightArrivalNow(presetId: string) {
       const p = await prefs();
       if (liveActivitiesAvailable && p.smartCheckIn && (await hasAccessCached())) {
         await write(HOME_PUSH_KEY, Date.now());
-        await startHomeArrival().catch(() => write(HOME_PUSH_KEY, 0));
+        await startHomeArrival(bannerLook(p)).catch(() => write(HOME_PUSH_KEY, 0));
       }
       return;
     }

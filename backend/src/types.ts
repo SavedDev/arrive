@@ -27,4 +27,8 @@ export type ReminderMessage = {
   kind?: 'separation' | 'departure' | 'home';
   /** "home": the phone that got home. (The others find it through their session.) */
   deviceId?: string;
+  /** How the person's banner looks (Appearance), so it starts that way. */
+  look?: BannerLook;
 };
+/** Appearance: the light or glass design, and the mini (one row) banner. */
+export type BannerLook = { design: 'soft' | 'glass'; mini: boolean };

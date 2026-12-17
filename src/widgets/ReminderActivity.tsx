@@ -35,6 +35,11 @@ export type ReminderPlace = {
    * (Home's grey) with a grey border and a hairline after it, so it stands out.
    */
   highlight?: boolean;
+  /**
+   * Shown beside the icon when this is the only button: getting home's "Arrived". Mini or not,
+   * it's a word anyone can read at a glance.
+   */
+  caption?: string;
 };
 
 export type ReminderActivityProps = {
@@ -343,7 +348,44 @@ const ReminderActivity = (props: ReminderActivityProps, environment: LiveActivit
           departButton(departNow.homebound.url, 'house.fill', 'Homebound', light)}
       </HStack>
     );
+  // The one button there is, with a word beside its icon (getting home: "Arrived").
+  const captioned = (p: ReminderPlace, light: boolean) =>
+    pick(
+      p,
+      <HStack
+        spacing={8}
+        modifiers={[
+          frame({ maxWidth: fill }),
+          frame({ height: tileH }),
+          background(light ? (dark ? p.dark : p.bg) : `${p.ink}8C`),
+          clipShape('roundedRectangle', 15),
+        ]}
+      >
+        {presetIcon(p, mini ? 18 : 20, light ? (dark ? p.bg : p.ink) : p.bg)}
+        <Text
+          modifiers={[
+            font({ size: mini ? 14 : 16, weight: 'semibold' }),
+            foregroundStyle(light ? (dark ? ink : p.ink) : '#F0F5ED'),
+            lineLimit(1),
+            minimumScaleFactor(0.8),
+          ]}
+        >
+          {p.caption}
+        </Text>
+      </HStack>,
+    );
   const choices = (light: boolean, compact = false) => {
+    if (places.length === 1 && places[0].caption && !coming)
+      return (
+        <HStack
+          modifiers={[
+            frame({ height: compact ? 58 : mini ? 48 : 68 }),
+            ...(mini ? [frame({ maxWidth: fill })] : []),
+          ]}
+        >
+          {captioned(places[0], light)}
+        </HStack>
+      );
     // Names under the icons, unless five tiles (Homebound counted) leave no room for them.
     // None on the mini banner.
     const showLabels = !mini && places.length + (coming ? 1 : 0) < 5;

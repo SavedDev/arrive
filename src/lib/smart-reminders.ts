@@ -111,19 +111,33 @@ export const syncCheckInSchedule = (activeDays: number[]) =>
  * iOS won't let Arrive start one from the background. Sends only an opaque event id and the
  * delay; no location, place name or contact. Throws if it can't, so the caller falls back.
  */
+/**
+ * How the banner looks (Appearance), sent with each request so a banner the service starts
+ * looks right straight away, not only once Arrive next runs and redraws it.
+ */
+export type BannerLook = { design: 'soft' | 'glass'; mini: boolean };
 export const requestDepartureCheckIn = (
   eventId: string,
   delayMinutes: 1 | 5 | 10,
   coming = false,
+  look?: BannerLook,
 ) =>
   api<{ scheduled: boolean }>('/v1/checkin/departure', {
     method: 'POST',
     // "coming" only asks for the Coming shortcut; it says nothing about where.
-    body: JSON.stringify({ eventId, delayMinutes, ...(coming ? { context: 'coming' } : {}) }),
+    body: JSON.stringify({
+      eventId,
+      delayMinutes,
+      ...(coming ? { context: 'coming' } : {}),
+      ...(look ? { look } : {}),
+    }),
   });
 /** Got home after Homebound, with no banner up: the service starts "Made it home?" now. */
-export const startHomeArrival = () =>
-  api<{ started: boolean }>('/v1/checkin/home', { method: 'POST' });
+export const startHomeArrival = (look?: BannerLook) =>
+  api<{ started: boolean }>('/v1/checkin/home', {
+    method: 'POST',
+    body: JSON.stringify(look ? { look } : {}),
+  });
 /** Came back, or already checked in: cancels any departure Smart Check-In still waiting. */
 export const cancelDepartureCheckIn = () =>
   api<{ ok: boolean }>('/v1/checkin/departure', { method: 'DELETE' });
